@@ -16,6 +16,21 @@
 			path = "DigitalStamps App";
 			sourceTree = "<group>";
 		};
+		62B82D972FA26A7C0047B806 /* Components */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Components;
+			sourceTree = "<group>";
+		};
+		62B82D992FA26A8E0047B806 /* Views */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Views;
+			sourceTree = "<group>";
+		};
+		62B82D9B2FA26A9D0047B806 /* Logic */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Logic;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -33,6 +48,9 @@
 			isa = PBXGroup;
 			children = (
 				436C7D6A2F1BD9530071FF64 /* DigitalStamps App */,
+				62B82D972FA26A7C0047B806 /* Components */,
+				62B82D992FA26A8E0047B806 /* Views */,
+				62B82D9B2FA26A9D0047B806 /* Logic */,
 				436C7D692F1BD9530071FF64 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -62,6 +80,9 @@
 			);
 			fileSystemSynchronizedGroups = (
 				436C7D6A2F1BD9530071FF64 /* DigitalStamps App */,
+				62B82D972FA26A7C0047B806 /* Components */,
+				62B82D992FA26A8E0047B806 /* Views */,
+				62B82D9B2FA26A9D0047B806 /* Logic */,
 			);
 			name = "DigitalStamps App";
 			packageProductDependencies = (
