@@ -14,6 +14,7 @@ class AuthViewModel: ObservableObject {
     @Published var password = ""
     @Published var confirmPassword = ""
     @Published var fullName = ""
+    @Published var phoneNumber = "" // Für die Telefonregistrierung
     
     // Für den 6-stelligen Code (Array aus 6 Strings)
     @Published var otpCode: [String] = Array(repeating: "", count: 6)
