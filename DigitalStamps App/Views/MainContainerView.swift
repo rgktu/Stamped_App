@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct MainContainerView: View {
-    @State private var selectedTab = 1
-    @State private var showQR = false
+    @State private var selectedTab = 0
+        @State private var showQR = false
     
     var body: some View {
         ZStack(alignment: .bottom) {
