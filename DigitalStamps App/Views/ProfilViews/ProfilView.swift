@@ -55,10 +55,9 @@ struct ProfilView: View {
 
                     // --- EINSTELLUNGEN ---
                     VStack(spacing: 0) {
-                        NavigationLink(destination: Text("Konto Verwalten")) { // Platzhalter für deine View
-                            ProfileRow(icon: "person.fill", color: .blue, title: "Konto verwalten")
+                        NavigationLink(destination: KontoVerwaltenView()) {
+                        ProfileRow(icon: "person.fill", color: .blue, title: "Konto verwalten")
                         }
-                        
                         Divider().padding(.leading, 60)
                         
                         ProfileRow(icon: "house.fill", color: .orange, title: "Geschäft registrieren")

@@ -118,3 +118,9 @@ struct KontoEditField: View {
         .padding()
     }
 }
+struct KontoVerwaltenView_Previews: PreviewProvider {
+    static var previews: some View {
+        KontoVerwaltenView()
+    }
+}
+
