@@ -9,170 +9,179 @@ import SwiftUI
 
 struct HomeView: View {
     @State private var searchText = ""
+    @State private var isSearching = false
     @State private var selectedCategory = "Alle"
     
-    let categories = ["Alle", "Fashion", "Food", "Blumen", "Gesundheit", "Beauty", "Technik"]
+    @Binding var shops: [Shop]
     
+    let categories = ["Alle", "Fashion", "Food", "Blumen", "Gesundheit", "Beauty", "Technik"]
+
     var body: some View {
-        // Wir entfernen das ZStack und die CustomTabBar hier komplett!
-        ScrollView {
-            VStack(alignment: .leading, spacing: 25) {
-                
-                // --- HEADER ---
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Guten Morgen")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Text("Entdecken")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                }
-                .padding(.horizontal)
-                .padding(.top, 20)
-                
-                // --- SUCHE ---
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.gray)
-                    TextField("Geschäft suchen...", text: $searchText)
-                }
-                .padding(12)
-                .background(Color(.systemGray6))
-                .cornerRadius(15)
-                .padding(.horizontal)
-                
-                // --- KATEGORIE-BALKEN ---
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(categories, id: \.self) { category in
-                            Button(action: { selectedCategory = category }) {
-                                Text(category)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .padding(.horizontal, 20)
-                                    .padding(.vertical, 10)
-                                    .background(selectedCategory == category ? Color(red: 0.44, green: 0.31, blue: 0.22) : Color(.systemGray6))
-                                    .foregroundColor(selectedCategory == category ? .white : .black)
-                                    .clipShape(Capsule())
-                            }
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 25) {
+                        headerSection
+                        searchBarDummy
+                        categoryPicker
+
+                        if !shops.filter({ $0.isFavorite }).isEmpty {
+                            favoriteHorizontalSection
                         }
-                    }
-                    .padding(.horizontal)
-                }
-                
-                // --- FAVORITEN ---
-                VStack(alignment: .leading, spacing: 15) {
-                    HStack {
-                        Text("Deine Favoriten")
-                            .font(.title2).bold()
-                        Spacer()
-                        Button("Alle zeigen") { }
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(Color(red: 0.44, green: 0.31, blue: 0.22))
-                    }
-                    .padding(.horizontal)
-                    
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 15) {
-                            FavoriteCard(name: "Bäckerei Schmidt", sub: "Frische Backwaren • 0.4 km", rating: "8/10")
-                            FavoriteCard(name: "Café Centr", sub: "Kaffee & Kuchen", badge: "NEU")
-                        }
-                        .padding(.horizontal)
+
+                        nearMeSection
+                        
+                        Color.clear.frame(height: 100)
                     }
                 }
-                
-                // --- IN DEINER NÄHE ---
-                VStack(alignment: .leading, spacing: 15) {
-                    Text("In deiner Nähe")
-                        .font(.title2).bold()
-                        .padding(.horizontal)
-                    
-                    VStack(spacing: 12) {
-                        NearMeRow(name: "Modewelt", sub: "Mode & Accessoires • 300m")
-                        NearMeRow(name: "Der Buchladen", sub: "Bücher • 850m")
-                    }
-                    .padding(.horizontal)
-                }
-                
-                // Platzhalter für die TabBar der MainContainerView
-                Color.clear.frame(height: 120)
             }
+            .navigationDestination(for: String.self) { view in
+                if view == "AllFavorites" {
+                    AllFavoritesView(shops: $shops)
+                }
+            }
+            .navigationDestination(for: Shop.self) { shop in
+                if let index = shops.firstIndex(where: { $0.id == shop.id }) {
+                    ShopDetailView(shop: $shops[index])
+                }
+            }
+            .fullScreenCover(isPresented: $isSearching) {
+                SearchView(shops: $shops, isSearching: $isSearching)
+            }
+        }
+    }
+    
+    // MARK: - Sections
+    
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Guten Morgen").font(.subheadline).foregroundColor(.secondary)
+            Text("Entdecken").font(.system(size: 32, weight: .bold, design: .rounded))
+        }.padding(.horizontal).padding(.top)
+    }
+
+    private var searchBarDummy: some View {
+        Button(action: { isSearching = true }) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                Text("Geschäft suchen...")
+                Spacer()
+            }
+            .foregroundColor(.gray)
+            .padding(12).background(Color(.systemGray6)).cornerRadius(15).padding(.horizontal)
+        }
+    }
+
+    private var categoryPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(categories, id: \.self) { cat in
+                    Button(cat) { selectedCategory = cat }
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .background(selectedCategory == cat ? Color(red: 0.44, green: 0.31, blue: 0.22) : Color(.systemGray6))
+                        .foregroundColor(selectedCategory == cat ? .white : .black)
+                        .clipShape(Capsule())
+                }
+            }.padding(.horizontal)
+        }
+    }
+
+    private var favoriteHorizontalSection: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text("Favoriten").font(.title2).bold()
+                Spacer()
+                NavigationLink("Alle anzeigen", value: "AllFavorites")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Color(red: 0.44, green: 0.31, blue: 0.22))
+            }.padding(.horizontal)
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 15) {
+                    // Wir nutzen indices, um ein Binding an die FavoriteCard zu übergeben
+                    ForEach(shops.indices, id: \.self) { index in
+                        if shops[index].isFavorite {
+                            FavoriteCard(shop: $shops[index])
+                        }
+                    }
+                }.padding(.horizontal)
+            }
+        }
+    }
+
+    private var nearMeSection: some View {
+        VStack(alignment: .leading) {
+            Text("In deiner Nähe").font(.title2).bold().padding(.horizontal)
+            ForEach(shops.indices, id: \.self) { index in
+                NavigationLink(value: shops[index]) {
+                    NearMeRow(shop: shops[index])
+                }
+                .buttonStyle(PlainButtonStyle())
+            }.padding(.horizontal)
         }
     }
 }
 
-// MARK: - Sub-Views (Bleiben gleich)
+// MARK: - Unter-Views (Karten)
 
 struct FavoriteCard: View {
-    let name: String
-    let sub: String
-    var rating: String? = nil
-    var badge: String? = nil
+    @Binding var shop: Shop // Binding, damit das Herz klickbar ist
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 25)
-                    .fill(Color.gray.opacity(0.2))
-                    .frame(width: 260, height: 160)
+                // Klick auf die Karte führt zur Detailseite
+                NavigationLink(value: shop) {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(shop.color.opacity(0.15))
+                        .frame(width: 220, height: 130)
+                        .overlay(
+                            Image(systemName: "storefront")
+                                .font(.system(size: 30))
+                                .foregroundColor(shop.color)
+                        )
+                }
+                .buttonStyle(PlainButtonStyle())
                 
-                if let r = rating {
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.circle.fill")
-                            .foregroundColor(.orange)
-                        Text(r).font(.caption2).bold()
+                // Klick auf das Herz schaltet Favorit aus
+                Button(action: {
+                    withAnimation(.spring()) {
+                        shop.isFavorite.toggle()
                     }
-                    .padding(8)
-                    .background(Color.white)
-                    .clipShape(Capsule())
-                    .padding(12)
+                }) {
+                    Image(systemName: shop.isFavorite ? "heart.fill" : "heart")
+                        .foregroundColor(.red)
+                        .padding(8)
+                        .background(Color.white)
+                        .clipShape(Circle())
+                        .shadow(color: .black.opacity(0.1), radius: 3)
                 }
-                
-                if let b = badge {
-                    Text(b)
-                        .font(.caption2).bold()
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color(red: 0.44, green: 0.31, blue: 0.22).opacity(0.8))
-                        .clipShape(Capsule())
-                        .padding(12)
-                }
+                .padding(10)
             }
             
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.headline)
-                Text(sub).font(.subheadline).foregroundColor(.secondary)
-            }
+            Text(shop.name).font(.system(size: 16, weight: .bold)).foregroundColor(.black)
+            Text(shop.subHeadline).font(.system(size: 12)).foregroundColor(.secondary)
         }
     }
 }
 
 struct NearMeRow: View {
-    let name: String
-    let sub: String
-    
+    let shop: Shop
     var body: some View {
         HStack(spacing: 15) {
             RoundedRectangle(cornerRadius: 15)
-                .fill(Color.gray.opacity(0.2))
+                .fill(shop.color.opacity(0.1))
                 .frame(width: 60, height: 60)
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 16, weight: .bold))
-                Text(sub).font(.system(size: 13)).foregroundColor(.secondary)
+                .overlay(Image(systemName: "mappin.and.ellipse").foregroundColor(shop.color))
+            VStack(alignment: .leading) {
+                Text(shop.name).bold().foregroundColor(.black)
+                Text(shop.subHeadline).font(.caption).foregroundColor(.secondary)
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.gray.opacity(0.5))
+            Image(systemName: "chevron.right").foregroundColor(.gray)
         }
-        .padding()
-        .background(Color.white)
-        .cornerRadius(20)
-        .shadow(color: Color.black.opacity(0.03), radius: 10, x: 0, y: 5)
-    }
-}
-struct HomeView_Previews: PreviewProvider {
-    static var previews: some View {
-        HomeView()
+        .padding().background(Color.white).cornerRadius(15).shadow(color: .black.opacity(0.05), radius: 2)
+        .padding(.vertical, 4)
     }
 }

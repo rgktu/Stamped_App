@@ -4,23 +4,29 @@ struct MainContainerView: View {
     @State private var selectedTab = 0
     @State private var showQR = false
     
-    // WICHTIG: AppStorage statt State!
-    // "isLoggedIn" ist der Schlüssel, den wir auch in der LoginView benutzen.
+    // WICHTIG: Hier definieren wir die zentrale Datenquelle für die gesamte App
+    @State private var shops = [
+        Shop(name: "Bäckerei Schmidt", category: "Bäckerei", subHeadline: "Bäckerei • 0.5 km", imageName: "bakery", color: .orange, currentStamps: 7, totalStamps: 10, rewardText: "1x gratis Croissant", rewardDescription: "Sammle 10 Stempel", isFavorite: true, isNew: false),
+        Shop(name: "Café Central", category: "Café", subHeadline: "Coffee Shop • 1.2 km", imageName: "coffee", color: .brown, currentStamps: 3, totalStamps: 5, rewardText: "1x gratis Cappuccino", rewardDescription: "Sammle 5 Stempel", isFavorite: true, isNew: true),
+        Shop(name: "Süße Ecke", category: "Konditorei", subHeadline: "Konditoren • 0.8 km", imageName: "cake", color: .pink, currentStamps: 10, totalStamps: 10, rewardText: "1x Stück Torte", rewardDescription: "Gratis Torte", isFavorite: true, isNew: false),
+        Shop(name: "Bäckerei Müller", category: "Bäckerei", subHeadline: "Bäckerei • 0.4 km entfernt", imageName: "bakery", color: .blue, currentStamps: 3, totalStamps: 10, rewardText: "1x gratis Brötchen", rewardDescription: "Sammle 10 Stempel", isFavorite: false, isNew: false)
+    ]
+    
     @AppStorage("isLoggedIn") private var isLoggedIn = false
     
     var body: some View {
         if isLoggedIn {
-            // Zeige die App (Home, Stamps, etc.)
             ZStack(alignment: .bottom) {
                 Group {
                     if selectedTab == 0 {
-                        HomeView()
+                        // Wir geben die Shops an die HomeView weiter
+                        HomeView(shops: $shops)
                     } else if selectedTab == 1 {
-                        StampsView()
+                        // Wir geben die Shops an die StampsView weiter
+                        StampsView(shops: $shops)
                     } else if selectedTab == 2 {
                         MitteilungenView()
                     } else if selectedTab == 3 {
-                        // Wir geben das Binding weiter, damit wir uns im Profil abmelden können
                         ProfilView(isLoggedIn: $isLoggedIn)
                     }
                 }
@@ -33,7 +39,6 @@ struct MainContainerView: View {
                 QRCodeView()
             }
         } else {
-            // Zeige die LandingPage (Startseite mit Login/Registrieren Buttons)
             LandingView()
         }
     }
