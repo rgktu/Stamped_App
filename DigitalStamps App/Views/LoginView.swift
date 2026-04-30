@@ -11,7 +11,8 @@ struct LoginView: View {
     @StateObject var vm = AuthViewModel()
     @Environment(\.dismiss) var dismiss
     @State private var showForgot = false
-    
+    @AppStorage("isLoggedIn") private var isLoggedIn = false
+
     var body: some View {
         ZStack {
             RotatingBackgroundView().ignoresSafeArea()
@@ -33,7 +34,17 @@ struct LoginView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 
-                BrandButton(title: "Anmelden", icon: "arrow.right") { vm.login() }
+                // AKTION BEIM DRÜCKEN:
+                BrandButton(title: "Anmelden", icon: "arrow.right") {
+                    vm.login()
+                    
+                    // Nach erfolgreichem Login den globalen Status ändern
+                    // Das triggert den Wechsel zur HomeView in deinem Root-View
+                    withAnimation {
+                        isLoggedIn = true
+                    }
+                }
+                
                 Spacer()
             }
             .padding(30)

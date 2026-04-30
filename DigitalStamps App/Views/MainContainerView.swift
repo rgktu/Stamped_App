@@ -2,35 +2,45 @@ import SwiftUI
 
 struct MainContainerView: View {
     @State private var selectedTab = 0
-        @State private var showQR = false
+    @State private var showQR = false
+    
+    // WICHTIG: AppStorage statt State!
+    // "isLoggedIn" ist der Schlüssel, den wir auch in der LoginView benutzen.
+    @AppStorage("isLoggedIn") private var isLoggedIn = false
     
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // --- 1. SEITEN-LOGIK ---
-            Group {
-                if selectedTab == 0 {
-                    HomeView()
-                } else if selectedTab == 1 {
-                    StampsView()
-                } else if selectedTab == 2 {
-                    Text("Mitteilungen").frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemGroupedBackground))
-                } else if selectedTab == 3 {
-                    Text("Profil").frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemGroupedBackground))
+        if isLoggedIn {
+            // Zeige die App (Home, Stamps, etc.)
+            ZStack(alignment: .bottom) {
+                Group {
+                    if selectedTab == 0 {
+                        HomeView()
+                    } else if selectedTab == 1 {
+                        StampsView()
+                    } else if selectedTab == 2 {
+                        MitteilungenView()
+                    } else if selectedTab == 3 {
+                        // Wir geben das Binding weiter, damit wir uns im Profil abmelden können
+                        ProfilView(isLoggedIn: $isLoggedIn)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                CustomTabBar(selectedTab: $selectedTab, showQR: $showQR)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            
-            // --- 2. CUSTOM TAB BAR ---
-            CustomTabBar(selectedTab: $selectedTab, showQR: $showQR)
-        }
-        .edgesIgnoringSafeArea(.bottom)
-        .sheet(isPresented: $showQR) {
-            QRCodeView() // Xcode findet diese View jetzt in der anderen Datei
+            .edgesIgnoringSafeArea(.bottom)
+            .sheet(isPresented: $showQR) {
+                QRCodeView()
+            }
+        } else {
+            // Zeige die LandingPage (Startseite mit Login/Registrieren Buttons)
+            LandingView()
         }
     }
 }
 
-// MARK: - Custom Tab Bar
+// --- AB HIER BLEIBT DEIN CODE GLEICH ---
+
 struct CustomTabBar: View {
     @Binding var selectedTab: Int
     @Binding var showQR: Bool
@@ -41,9 +51,7 @@ struct CustomTabBar: View {
             HStack(spacing: 0) {
                 TabItem(icon: "safari", label: "Entdecken", isSelected: selectedTab == 0) { selectedTab = 0 }
                 TabItem(icon: "ticket", label: "Stempel", isSelected: selectedTab == 1) { selectedTab = 1 }
-                
                 Color.clear.frame(width: 70, height: 50)
-                
                 TabItem(icon: "bell", label: "Mitteilungen", isSelected: selectedTab == 2) { selectedTab = 2 }
                 TabItem(icon: "person", label: "Profil", isSelected: selectedTab == 3) { selectedTab = 3 }
             }
