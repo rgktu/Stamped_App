@@ -8,26 +8,28 @@
 import SwiftUI
 
 struct LandingView: View {
-    // Diese Variablen steuern, welche Seite aufploppt
     @State private var showRegister = false
-    @State private var showPhoneRegister = false
     @State private var showLogin = false
     
     var body: some View {
         NavigationStack {
             ZStack {
-                // Hintergrund-Effekt
-                RotatingBackgroundView().ignoresSafeArea()
+                RotatingBackgroundView()
+                    .ignoresSafeArea()
                 
                 VStack(spacing: 25) {
                     Spacer()
                     
-                    // Logo Ticket
                     ZStack {
                         RoundedRectangle(cornerRadius: 22)
                             .fill(Color.brandBrown)
                             .frame(width: 85, height: 85)
-                            .shadow(color: Color.brandBrown.opacity(0.3), radius: 15, x: 0, y: 10)
+                            .shadow(
+                                color: Color.brandBrown.opacity(0.3),
+                                radius: 15,
+                                x: 0,
+                                y: 10
+                            )
                         
                         Image(systemName: "ticket.fill")
                             .resizable()
@@ -48,16 +50,9 @@ struct LandingView: View {
                     
                     Spacer()
                     
-                    // MARK: - Die Buttons (Hier war der Fehler)
                     VStack(spacing: 16) {
-                        // Button 1: E-Mail
                         BrandButton(title: "Mit E-Mail registrieren", icon: "envelope.fill") {
                             showRegister = true
-                        }
-                        
-                        // Button 2: Telefonnummer (Nur einmal!)
-                        BrandButton(title: "Mit Telefonnummer", icon: "phone.fill", backgroundColor: Color(red: 0.3, green: 0.2, blue: 0.1)) {
-                            showPhoneRegister = true
                         }
                     }
                     
@@ -66,11 +61,13 @@ struct LandingView: View {
                         .foregroundColor(.gray)
                         .padding(.vertical, 8)
                     
-                    // Login Link
-                    Button(action: { showLogin = true }) {
+                    Button(action: {
+                        showLogin = true
+                    }) {
                         HStack(spacing: 4) {
                             Text("Schon ein Konto?")
                                 .foregroundColor(.gray)
+                            
                             Text("Login")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(.black)
@@ -86,11 +83,12 @@ struct LandingView: View {
                 }
                 .padding(30)
             }
-            // MARK: - Navigation Ziele
-            // Das sorgt dafür, dass die Seiten wirklich aufgehen
-            .navigationDestination(isPresented: $showRegister) { RegisterView() }
-            .navigationDestination(isPresented: $showPhoneRegister) { PhoneRegistrationView() }
-            .navigationDestination(isPresented: $showLogin) { LoginView() }
+            .navigationDestination(isPresented: $showRegister) {
+                RegisterView()
+            }
+            .navigationDestination(isPresented: $showLogin) {
+                LoginView()
+            }
         }
     }
 }

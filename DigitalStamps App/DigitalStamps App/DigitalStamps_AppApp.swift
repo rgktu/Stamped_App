@@ -1,17 +1,15 @@
-//
-//  DigitalStamps_AppApp.swift
-//  DigitalStamps App
-//
-//  Created by TA611 on 17.01.26.
-//
-
 import SwiftUI
 
 @main
-struct DigitalStamps_AppApp: App {
+struct DigitalStampsApp: App {
+    @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var businessStore = BusinessStore()
+
     var body: some Scene {
         WindowGroup {
-            MainContainerView()
+            RootView()
+                .environmentObject(authViewModel)
+                .environmentObject(businessStore)
         }
     }
 }

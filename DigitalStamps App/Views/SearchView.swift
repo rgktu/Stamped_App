@@ -1,142 +1,289 @@
-//
-//  SearchView.swift
-//  DigitalStamps App
-//
-//  Created by Göktu Sen on 30.04.26.
-//
-
 import SwiftUI
+import UIKit
 
 struct SearchView: View {
+    @EnvironmentObject var authVM: AuthViewModel
+    @EnvironmentObject var businessStore: BusinessStore
+    
     @Binding var shops: [Shop]
     @Binding var isSearching: Bool
+    
     @State private var searchText = ""
     
-    // Farbe für den "Abbrechen" Button und Fortschrittsbalken
-    let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
+    private let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
     
-    var filteredShops: [Shop] {
-        if searchText.isEmpty {
-            return shops
-        } else {
-            return shops.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) }
+    private var businessShop: Shop? {
+        let name = businessStore.profile.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        
+        let category = businessStore.profile.category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeCard = businessStore.activeStampCard
+        let cleanCategory = category.isEmpty ? "Geschäft" : category
+        
+        return Shop(
+            id: Shop.ownBusinessPreviewId,
+            name: name,
+            category: cleanCategory,
+            subHeadline: "\(cleanCategory) • Dein Geschäft",
+            imageName: "",
+            color: themeBrown,
+            currentStamps: 0,
+            totalStamps: activeCard?.requiredStamps ?? 10,
+            rewardText: activeCard?.rewardText ?? "Belohnung folgt",
+            rewardDescription: activeCard == nil
+                ? "Noch keine aktive Stempelkarte"
+                : "Sammle \(activeCard?.requiredStamps ?? 10) Stempel",
+            isFavorite: false,
+            isNew: true,
+            isOwnBusiness: true,
+            coverImageData: businessStore.profile.coverImageData
+        )
+    }
+    
+    private var allSearchableShops: [Shop] {
+        var result = shops
+        
+        if let businessShop {
+            result.insert(businessShop, at: 0)
+        }
+        
+        return result
+    }
+    
+    private var filteredShops: [Shop] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        guard !query.isEmpty else {
+            return allSearchableShops
+        }
+        
+        return allSearchableShops.filter { shop in
+            shop.name.localizedCaseInsensitiveContains(query) ||
+            shop.category.localizedCaseInsensitiveContains(query) ||
+            shop.subHeadline.localizedCaseInsensitiveContains(query) ||
+            shop.visibleOffers.contains { offer in
+                offer.title.localizedCaseInsensitiveContains(query) ||
+                offer.description.localizedCaseInsensitiveContains(query) ||
+                offer.badgeText.localizedCaseInsensitiveContains(query)
+            }
         }
     }
     
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // --- CUSTOM SEARCH HEADER ---
-                HStack(spacing: 15) {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.gray)
-                        TextField("Bäckerei", text: $searchText)
-                            .autocorrectionDisabled()
-                        
-                        if !searchText.isEmpty {
-                            Button(action: { searchText = "" }) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.gray.opacity(0.6))
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .background(Color(.systemGray6))
-                    .cornerRadius(12)
-                    
-                    Button("Abbrechen") {
-                        isSearching = false
-                    }
-                    .foregroundColor(themeBrown)
-                    .font(.system(size: 17, weight: .semibold))
-                }
-                .padding()
+                searchHeader
                 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
                         Text("Suchergebnisse")
                             .font(.title2)
                             .bold()
                             .padding(.horizontal)
                         
-                        ForEach(filteredShops) { shop in
-                            NavigationLink(destination: ShopDetailView(shop: bindingFor(shop: shop))) {
-                                SearchResultRow(shop: shop)
+                        if filteredShops.isEmpty {
+                            emptyState
+                        } else {
+                            VStack(spacing: 14) {
+                                ForEach(filteredShops) { shop in
+                                    NavigationLink {
+                                        destinationForShop(shop)
+                                    } label: {
+                                        SearchResultRow(shop: shop)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .padding(.horizontal)
                         }
+                        
+                        Color.clear.frame(height: 80)
                     }
-                    .padding(.top, 10)
+                    .padding(.top, 12)
                 }
             }
+            .background(Color(.systemGray6).opacity(0.35))
         }
     }
     
-    // Hilfsfunktion um das richtige Binding für den Shop zu finden
-    private func bindingFor(shop: Shop) -> Binding<Shop> {
-        guard let index = shops.firstIndex(where: { $0.id == shop.id }) else {
-            fatalError("Shop nicht gefunden")
+    @ViewBuilder
+    private func destinationForShop(_ shop: Shop) -> some View {
+        if shop.isOwnBusiness && (authVM.canManageBusiness || authVM.isEmployeeAccount) {
+            BusinessDashboardView()
+                .environmentObject(authVM)
+                .environmentObject(businessStore)
+        } else if let index = shops.firstIndex(where: { $0.id == shop.id }) {
+            ShopDetailView(shop: $shops[index])
+        } else {
+            ShopDetailView(shop: .constant(shop))
         }
-        return $shops[index]
+    }
+    
+    private var searchHeader: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.gray)
+                
+                TextField("Geschäft oder Angebot suchen...", text: $searchText)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                
+                if !searchText.isEmpty {
+                    Button(action: {
+                        searchText = ""
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.gray.opacity(0.55))
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color(.systemGray6))
+            .cornerRadius(13)
+            
+            Button("Abbrechen") {
+                isSearching = false
+            }
+            .foregroundColor(themeBrown)
+            .font(.system(size: 16, weight: .semibold))
+        }
+        .padding(.horizontal)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+        .background(Color.white)
+    }
+    
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundColor(themeBrown.opacity(0.5))
+            
+            Text("Keine Ergebnisse")
+                .font(.system(size: 21, weight: .bold))
+            
+            Text("Versuche es mit einem anderen Namen, einer Kategorie oder einem Angebot.")
+                .font(.system(size: 14))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 60)
     }
 }
 
+// MARK: - Search Result Row
+
 struct SearchResultRow: View {
     let shop: Shop
-    let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    private let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    private var progressValue: Double {
+        guard shop.totalStamps > 0 else { return 0 }
+        return min(Double(shop.currentStamps) / Double(shop.totalStamps), 1.0)
+    }
+    
+    private var progressText: String {
+        if shop.currentStamps >= shop.totalStamps {
+            return "GESCHAFFT!"
+        }
+        
+        return "\(shop.currentStamps)/\(shop.totalStamps) Stempel"
+    }
     
     var body: some View {
-        HStack(spacing: 15) {
-            // --- BILD PLATZHALTER ---
-            RoundedRectangle(cornerRadius: 15)
-                .fill(shop.color.opacity(0.2))
-                .frame(width: 80, height: 80)
-                .overlay(
-                    Image(systemName: "storefront")
-                        .foregroundColor(shop.color)
-                        .font(.title2)
-                )
+        HStack(spacing: 14) {
+            ShopImageFillView(
+                shop: shop,
+                placeholderSystemName: shop.isOwnBusiness ? "storefront.fill" : "storefront"
+            )
+            .frame(width: 82, height: 82)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(shop.name)
-                            .font(.system(size: 18, weight: .bold))
-                        Text("\(shop.category) • 0.4 km entfernt") // Beispielwert für Entfernung
-                            .font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(shop.name)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                            
+                            if shop.isOwnBusiness {
+                                Text("DEIN")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                                    .background(themeBrown)
+                                    .cornerRadius(5)
+                            }
+                        }
+                        
+                        Text(shop.subHeadline)
+                            .font(.system(size: 13))
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
+                    
                     Spacer()
+                    
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.gray.opacity(0.45))
+                        .padding(.top, 3)
                 }
                 
-                Spacer(minLength: 5)
+                if shop.hasActiveOffers {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tag.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        
+                        Text(shop.primaryOfferBadgeText)
+                            .font(.system(size: 11, weight: .bold))
+                            .lineLimit(1)
+                        
+                        Text("•")
+                            .font(.system(size: 11, weight: .bold))
+                        
+                        Text(shop.visibleOffers.first?.validUntilText ?? "Aktiv")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(themeBrown)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(themeBrown.opacity(0.08))
+                    .cornerRadius(12)
+                }
                 
-                // --- FORTSCHRITTSBALKEN ---
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(shop.currentStamps == shop.totalStamps ? "GESCHAFFT!" : "\(shop.currentStamps)/\(shop.totalStamps) Stempel")
-                        .font(.system(size: 12, weight: .bold))
+                    Text(progressText)
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(themeBrown)
                     
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule()
-                                .fill(Color.gray.opacity(0.2))
-                                .frame(height: 8)
+                                .fill(Color.gray.opacity(0.18))
+                                .frame(height: 7)
                             
                             Capsule()
                                 .fill(themeBrown)
-                                .frame(width: geo.size.width * CGFloat(Double(shop.currentStamps) / Double(shop.totalStamps)), height: 8)
+                                .frame(width: max(8, geo.size.width * progressValue), height: 7)
                         }
                     }
-                    .frame(height: 8)
+                    .frame(height: 7)
                 }
             }
         }
-        .padding()
+        .padding(14)
+        .frame(maxWidth: .infinity)
         .background(Color.white)
         .cornerRadius(18)
-        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
-        .padding(.horizontal)
+        .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 4)
     }
 }
