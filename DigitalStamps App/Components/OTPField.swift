@@ -1,6 +1,6 @@
 //
 //  OTPField.swift
-//  DigitalStamps App
+//  Stamped App
 //
 //  Created by Göktu Sen on 29.04.26.
 //

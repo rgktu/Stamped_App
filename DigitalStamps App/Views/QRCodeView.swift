@@ -23,7 +23,7 @@ struct QRCodeView: View {
     }
     
     private var qrPayload: String {
-        "DIGITALSTAMPS-CUSTOMER-\(customerCode)"
+        "STAMPED-CUSTOMER-\(customerCode)"
     }
     
     var body: some View {

@@ -11,9 +11,9 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		436C7D6A2F1BD9530071FF64 /* DigitalStamps App */ = {
+		436C7D6A2F1BD9530071FF64 /* Stamped_App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "DigitalStamps App";
+			path = Stamped_App;
 			sourceTree = "<group>";
 		};
 		62B82D972FA26A7C0047B806 /* Components */ = {
@@ -47,7 +47,7 @@
 		436C7D5F2F1BD9530071FF64 = {
 			isa = PBXGroup;
 			children = (
-				436C7D6A2F1BD9530071FF64 /* DigitalStamps App */,
+				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
 				62B82D972FA26A7C0047B806 /* Components */,
 				62B82D992FA26A8E0047B806 /* Views */,
 				62B82D9B2FA26A9D0047B806 /* Logic */,
@@ -79,7 +79,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				436C7D6A2F1BD9530071FF64 /* DigitalStamps App */,
+				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
 				62B82D972FA26A7C0047B806 /* Components */,
 				62B82D992FA26A8E0047B806 /* Views */,
 				62B82D9B2FA26A9D0047B806 /* Logic */,
@@ -106,7 +106,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 436C7D632F1BD9530071FF64 /* Build configuration list for PBXProject "DigitalStamps App" */;
+			buildConfigurationList = 436C7D632F1BD9530071FF64 /* Build configuration list for PBXProject " Stamped_App" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -332,7 +332,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		436C7D632F1BD9530071FF64 /* Build configuration list for PBXProject "DigitalStamps App" */ = {
+		436C7D632F1BD9530071FF64 /* Build configuration list for PBXProject " Stamped_App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				436C7D712F1BD9550071FF64 /* Debug */,

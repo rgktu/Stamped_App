@@ -1,6 +1,6 @@
 //
 //  MainView.swift
-//  DigitalStamps App
+//  Stamped App
 //
 //  Created by Göktu Sen on 30.04.26.
 //

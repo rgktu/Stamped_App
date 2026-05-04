@@ -221,7 +221,7 @@ struct ProfilView: View {
                 .font(.caption2)
                 .foregroundColor(.gray)
             
-            Text("DIGITALSTAMPS")
+            Text("STAMPED")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.gray.opacity(0.5))
         }

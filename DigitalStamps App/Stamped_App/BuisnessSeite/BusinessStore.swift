@@ -390,7 +390,7 @@ final class BusinessStore: ObservableObject {
     
     var storeId: String {
         let name = profile.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let seed = name.isEmpty ? "DIGITALSTAMPS" : name
+        let seed = name.isEmpty ? "STAMPED" : name
         let number = abs(seed.hashValue % 9000) + 1000
         return "#\(number)-W"
     }

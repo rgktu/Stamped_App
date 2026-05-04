@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DigitalStampsApp: App {
+struct StampedApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var businessStore = BusinessStore()
 
