@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		436C7D682F1BD9530071FF64 /* DigitalStamps App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "DigitalStamps App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		436C7D682F1BD9530071FF64 /* Stamped_App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stamped_App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -58,7 +58,7 @@
 		436C7D692F1BD9530071FF64 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				436C7D682F1BD9530071FF64 /* DigitalStamps App.app */,
+				436C7D682F1BD9530071FF64 /* Stamped_App.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -66,9 +66,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		436C7D672F1BD9530071FF64 /* DigitalStamps App */ = {
+		436C7D672F1BD9530071FF64 /* Stamped_App */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 436C7D732F1BD9550071FF64 /* Build configuration list for PBXNativeTarget "DigitalStamps App" */;
+			buildConfigurationList = 436C7D732F1BD9550071FF64 /* Build configuration list for PBXNativeTarget "Stamped_App" */;
 			buildPhases = (
 				436C7D642F1BD9530071FF64 /* Sources */,
 				436C7D652F1BD9530071FF64 /* Frameworks */,
@@ -84,11 +84,11 @@
 				62B82D992FA26A8E0047B806 /* Views */,
 				62B82D9B2FA26A9D0047B806 /* Logic */,
 			);
-			name = "DigitalStamps App";
+			name = Stamped_App;
 			packageProductDependencies = (
 			);
 			productName = "DigitalStamps App";
-			productReference = 436C7D682F1BD9530071FF64 /* DigitalStamps App.app */;
+			productReference = 436C7D682F1BD9530071FF64 /* Stamped_App.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -120,7 +120,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				436C7D672F1BD9530071FF64 /* DigitalStamps App */,
+				436C7D672F1BD9530071FF64 /* Stamped_App */,
 			);
 		};
 /* End PBXProject section */
@@ -341,7 +341,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		436C7D732F1BD9550071FF64 /* Build configuration list for PBXNativeTarget "DigitalStamps App" */ = {
+		436C7D732F1BD9550071FF64 /* Build configuration list for PBXNativeTarget "Stamped_App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				436C7D742F1BD9550071FF64 /* Debug */,
