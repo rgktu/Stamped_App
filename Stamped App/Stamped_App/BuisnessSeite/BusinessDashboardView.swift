@@ -101,6 +101,8 @@ struct BusinessDashboardView: View {
                 
                 businessHeaderCard
                 
+                publishingStatusCard
+                
                 roleInfoCard
                 
                 statsSection
@@ -218,6 +220,21 @@ struct BusinessDashboardView: View {
                 endPoint: .bottomTrailing
             )
         }
+    }
+    
+    // MARK: - Publish Status
+    
+    private var publishingStatusCard: some View {
+        BusinessPublishingStatusCard(
+            isPublished: businessStore.profile.isPublished,
+            canPublish: businessStore.isBusinessReadyToPublish,
+            missingReason: businessStore.publishMissingReason,
+            onToggle: {
+                withAnimation(.spring()) {
+                    businessStore.toggleBusinessPublished()
+                }
+            }
+        )
     }
     
     // MARK: - Role Info
@@ -628,6 +645,117 @@ private struct DashboardActivity: Identifiable {
     let icon: String
 }
 
+// MARK: - Publish Card
+
+struct BusinessPublishingStatusCard: View {
+    let isPublished: Bool
+    let canPublish: Bool
+    let missingReason: String
+    let onToggle: () -> Void
+    
+    private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 13) {
+                RoundedRectangle(cornerRadius: 15)
+                    .fill(statusColor.opacity(0.14))
+                    .frame(width: 48, height: 48)
+                    .overlay(
+                        Image(systemName: statusIcon)
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundColor(statusColor)
+                    )
+                
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text(statusTitle)
+                            .font(.system(size: 17, weight: .bold))
+                        
+                        Text(isPublished ? "ONLINE" : "OFFLINE")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(isPublished ? .green : .orange)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background((isPublished ? Color.green : Color.orange).opacity(0.12))
+                            .cornerRadius(10)
+                    }
+                    
+                    Text(statusDescription)
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                        .lineSpacing(3)
+                }
+                
+                Spacer()
+            }
+            
+            Button(action: onToggle) {
+                HStack {
+                    Image(systemName: isPublished ? "eye.slash.fill" : "eye.fill")
+                    Text(isPublished ? "Geschäft offline nehmen" : "Geschäft veröffentlichen")
+                }
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(buttonColor)
+                .cornerRadius(16)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canPublish && !isPublished)
+            .opacity((canPublish || isPublished) ? 1.0 : 0.45)
+            
+            if !canPublish && !isPublished {
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.orange)
+                        .padding(.top, 1)
+                    
+                    Text(missingReason)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.orange)
+                        .lineSpacing(3)
+                    
+                    Spacer()
+                }
+                .padding(12)
+                .background(Color.orange.opacity(0.08))
+                .cornerRadius(14)
+            }
+        }
+        .padding(18)
+        .background(Color.white)
+        .cornerRadius(22)
+        .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 6)
+    }
+    
+    private var statusTitle: String {
+        isPublished ? "Dein Geschäft ist online" : "Dein Geschäft ist noch nicht online"
+    }
+    
+    private var statusDescription: String {
+        if isPublished {
+            return "Kunden können dein Geschäft aktuell auf der Home-Seite und in der Suche sehen."
+        }
+        
+        return "Dein Geschäft ist gespeichert, aber noch nicht öffentlich sichtbar. Erstelle zuerst dein Profil und eine Stempelkarte, danach kannst du es veröffentlichen."
+    }
+    
+    private var statusIcon: String {
+        isPublished ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
+    }
+    
+    private var statusColor: Color {
+        isPublished ? .green : .orange
+    }
+    
+    private var buttonColor: Color {
+        isPublished ? Color.red.opacity(0.85) : brandBrown
+    }
+}
+
 // MARK: - Components
 
 struct DashboardStatCard: View {
@@ -753,8 +881,6 @@ struct ManagementWideCard: View {
 }
 
 struct EmployeeRestrictionInfoCard: View {
-    private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
-    
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "lock.shield.fill")

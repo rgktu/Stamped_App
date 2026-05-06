@@ -12,50 +12,13 @@ struct QRCodeView: View {
     
     @State private var copiedCode = false
     
-    // Demo-Banner
-    @State private var showStampBanner = false
-    @State private var didScheduleDemoBanner = false
-    
     private let brandColor = Color(red: 0.44, green: 0.31, blue: 0.22)
-    
-    private var demoShopName: String {
-        "Bäckerei Schmidt"
-    }
     
     private var qrPayload: String {
         "STAMPED-CUSTOMER-\(customerCode)"
     }
     
     var body: some View {
-        ZStack(alignment: .top) {
-            mainContent
-            
-            if showStampBanner {
-                InAppStampNotificationBanner(shopName: demoShopName)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .transition(
-                        .move(edge: .top)
-                        .combined(with: .opacity)
-                    )
-                    .zIndex(999)
-            }
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .onAppear {
-            ensureCustomerCodeExists()
-            startDemoStampBanner()
-        }
-        .alert("Kopiert", isPresented: $copiedCode) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Deine Kunden-ID wurde kopiert.")
-        }
-    }
-    
-    // MARK: - Main Content
-    
-    private var mainContent: some View {
         VStack(spacing: 0) {
             dragIndicator
             
@@ -73,12 +36,20 @@ struct QRCodeView: View {
                     
                     copyButton
                     
-                    
                     Color.clear.frame(height: 40)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 18)
             }
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .onAppear {
+            ensureCustomerCodeExists()
+        }
+        .alert("Kopiert", isPresented: $copiedCode) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Deine Kunden-ID wurde kopiert.")
         }
     }
     
@@ -238,10 +209,6 @@ struct QRCodeView: View {
         .cornerRadius(18)
     }
     
-    // MARK: - Demo Info Box
-    
-    
-    
     // MARK: - Copy Button
     
     private var copyButton: some View {
@@ -264,28 +231,7 @@ struct QRCodeView: View {
             )
             .cornerRadius(18)
         }
-    }
-    
-    // MARK: - Demo Animation
-    
-    private func startDemoStampBanner() {
-        guard !didScheduleDemoBanner else { return }
-        didScheduleDemoBanner = true
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            let feedback = UINotificationFeedbackGenerator()
-            feedback.notificationOccurred(.success)
-            
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                showStampBanner = true
-            }
-            
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.90)) {
-                    showStampBanner = false
-                }
-            }
-        }
+        .buttonStyle(.plain)
     }
     
     // MARK: - Helpers
@@ -315,61 +261,6 @@ struct QRCodeView: View {
     
     private static func generateCustomerCode() -> String {
         String(Int.random(in: 10_000_000...99_999_999))
-    }
-}
-
-// MARK: - In-App Demo Notification Banner
-
-struct InAppStampNotificationBanner: View {
-    let shopName: String
-    
-    private let brandColor = Color(red: 0.44, green: 0.31, blue: 0.22)
-    
-    var body: some View {
-        HStack(alignment: .top, spacing: 13) {
-            ZStack {
-                Circle()
-                    .fill(Color.green.opacity(0.16))
-                    .frame(width: 46, height: 46)
-                
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.green)
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text("Stamped")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.gray)
-                    
-                    Text("gerade eben")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.gray.opacity(0.75))
-                }
-                
-                Text("Du hast einen Stempel erhalten")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                Text("Du hast einen Stempel bei \(shopName) erhalten.")
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-            }
-            
-            Spacer()
-        }
-        .padding(15)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.55), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.18), radius: 18, x: 0, y: 8)
     }
 }
 
@@ -425,3 +316,4 @@ struct QRCornerFrame: Shape {
         return path
     }
 }
+

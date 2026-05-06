@@ -7,6 +7,8 @@ struct BusinessOnboardingView: View {
     @State private var currentStep = 1
     @State private var showInfoSheet = false
     
+    @State private var navigationDirection: StepNavigationDirection = .forward
+    
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
     @State private var businessName = ""
@@ -20,18 +22,51 @@ struct BusinessOnboardingView: View {
     @State private var bic = ""
     @State private var selectedFileName: String? = nil
     
+    private enum StepNavigationDirection {
+        case forward
+        case backward
+    }
+    
+    private var stepBinding: Binding<Int> {
+        Binding(
+            get: {
+                currentStep
+            },
+            set: { newStep in
+                changeStep(to: newStep)
+            }
+        )
+    }
+    
+    private var stepTransition: AnyTransition {
+        switch navigationDirection {
+        case .forward:
+            return .asymmetric(
+                insertion: .move(edge: .trailing).combined(with: .opacity),
+                removal: .move(edge: .leading).combined(with: .opacity)
+            )
+            
+        case .backward:
+            return .asymmetric(
+                insertion: .move(edge: .leading).combined(with: .opacity),
+                removal: .move(edge: .trailing).combined(with: .opacity)
+            )
+        }
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
             header
             
-            content
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .move(edge: .leading).combined(with: .opacity)
-                ))
+            ZStack {
+                content
+                    .id(currentStep)
+                    .transition(stepTransition)
+            }
             
             if currentStep == 1 {
                 planFooter
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navigationBarHidden(true)
@@ -79,33 +114,33 @@ struct BusinessOnboardingView: View {
             )
         } else if currentStep == 2 {
             BusinessDetailsView(
-                currentStep: $currentStep,
+                currentStep: stepBinding,
                 businessName: $businessName,
                 category: $category,
                 address: $address
             )
         } else if currentStep == 3 {
             LegalInformationView(
-                currentStep: $currentStep,
+                currentStep: stepBinding,
                 legalForm: $legalForm,
                 vatId: $vatId,
                 taxNumber: $taxNumber
             )
         } else if currentStep == 4 {
             DocumentUploadView(
-                currentStep: $currentStep,
+                currentStep: stepBinding,
                 selectedFileName: $selectedFileName
             )
         } else if currentStep == 5 {
             BankDetailsView(
-                currentStep: $currentStep,
+                currentStep: stepBinding,
                 accountHolder: $accountHolder,
                 iban: $iban,
                 bic: $bic
             )
         } else if currentStep == 6 {
             SummaryView(
-                currentStep: $currentStep,
+                currentStep: stepBinding,
                 businessName: businessName,
                 category: category,
                 address: address,
@@ -134,9 +169,7 @@ struct BusinessOnboardingView: View {
             .foregroundColor(.gray)
             
             Button(action: {
-                withAnimation(.spring()) {
-                    currentStep += 1
-                }
+                changeStep(to: 2)
             }) {
                 HStack {
                     Text("Plan wählen & weiter")
@@ -157,11 +190,25 @@ struct BusinessOnboardingView: View {
     
     // MARK: - Logic
     
+    private func changeStep(to newStep: Int) {
+        let clampedStep = min(max(newStep, 1), 6)
+        
+        guard clampedStep != currentStep else {
+            return
+        }
+        
+        navigationDirection = clampedStep > currentStep ? .forward : .backward
+        
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            currentStep = clampedStep
+        }
+    }
+    
     private func handleBack() {
-        withAnimation(.spring()) {
-            if currentStep > 1 {
-                currentStep -= 1
-            } else {
+        if currentStep > 1 {
+            changeStep(to: currentStep - 1)
+        } else {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
                 if authVM.isBusinessUpgradeFlow {
                     authVM.cancelBusinessUpgradeFlow()
                 } else {

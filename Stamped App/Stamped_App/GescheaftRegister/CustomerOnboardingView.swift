@@ -6,41 +6,87 @@ struct CustomerOnboardingView: View {
     @AppStorage("isLoggedIn") private var isLoggedIn = false
     @AppStorage("selectedMainTab") private var selectedMainTab = 0
     
+    @AppStorage("user_name") private var storedUserName = ""
+    @AppStorage("user_email") private var storedUserEmail = ""
+    @AppStorage("customer_interest") private var storedCustomerInterest = "Alle"
+    @AppStorage("customer_distance_radius") private var storedDistanceRadius = 5
+    @AppStorage("customer_wants_notifications") private var storedWantsNotifications = true
+    
     @State private var selectedInterest: String = "Alle"
+    @State private var distanceRadius: Double = 5
+    @State private var wantsNotifications = true
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
     private let interests = [
-        "Alle",
-        "Café",
-        "Bäckerei",
-        "Restaurant",
-        "Beauty",
-        "Fashion",
-        "Technik"
-    ]
+          "Alle",
+          "Café",
+          "Bäckerei",
+          "Restaurant",
+          "Bar",
+          "Snack/Imbiss"
+        ]
+    
+    private var displayName: String {
+        let stored = storedUserName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authName = authVM.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        if !stored.isEmpty {
+            return stored
+        }
+        
+        if !authName.isEmpty {
+            return authName
+        }
+        
+        return "Dein Profil"
+    }
+    
+    private var displayEmail: String {
+        let stored = storedUserEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authEmail = authVM.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        if !stored.isEmpty {
+            return stored
+        }
+        
+        if !authEmail.isEmpty {
+            return authEmail
+        }
+        
+        return "Keine E-Mail hinterlegt"
+    }
     
     var body: some View {
         VStack(spacing: 0) {
             header
             
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 28) {
+                VStack(spacing: 24) {
                     introCard
                     
+                    accountPreviewCard
+                    
                     interestCard
+                    
+                    distanceCard
+                    
+                    notificationCard
                     
                     infoCard
                     
                     startButton
                     
-                    Spacer(minLength: 80)
+                    Spacer(minLength: 90)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 24)
             }
         }
         .background(Color(.systemGray6).opacity(0.55))
+        .onAppear {
+            loadStoredOnboardingData()
+        }
     }
     
     // MARK: - Header
@@ -91,7 +137,7 @@ struct CustomerOnboardingView: View {
                 Text("Fast geschafft!")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                 
-                Text("Vervollständige dein Profil, damit du Stempelkarten und Angebote passend zu dir findest.")
+                Text("Richte dein Kundenprofil ein, damit Stempelkarten, Favoriten und Angebote später besser zu dir passen.")
                     .font(.system(size: 15))
                     .foregroundColor(.gray)
                     .multilineTextAlignment(.center)
@@ -106,19 +152,68 @@ struct CustomerOnboardingView: View {
         .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
     }
     
+    // MARK: - Account Preview
+    
+    private var accountPreviewCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            OnboardingSectionTitle(
+                icon: "person.crop.circle.fill",
+                title: "Dein Konto"
+            )
+            
+            HStack(spacing: 14) {
+                Circle()
+                    .fill(brandBrown.opacity(0.14))
+                    .frame(width: 58, height: 58)
+                    .overlay(
+                        Text(initials)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(brandBrown)
+                    )
+                
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(displayName)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    Text(displayEmail)
+                        .font(.system(size: 13))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                
+                Spacer()
+            }
+            
+            Text("Diese Daten kannst du später unter „Konto verwalten“ ändern.")
+                .font(.system(size: 13))
+                .foregroundColor(.gray)
+                .lineSpacing(3)
+        }
+        .padding(20)
+        .background(Color.white)
+        .cornerRadius(22)
+        .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
+    }
+    
+    private var initials: String {
+        let parts = displayName.split(separator: " ")
+        let letters = parts.prefix(2).compactMap { $0.first }
+        return letters.isEmpty ? "K" : letters.map(String.init).joined().uppercased()
+    }
+    
     // MARK: - Interests
     
     private var interestCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 9) {
-                Image(systemName: "sparkles")
-                    .foregroundColor(brandBrown)
-                
-                Text("Interessen")
-                    .font(.system(size: 20, weight: .bold))
-            }
+            OnboardingSectionTitle(
+                icon: "sparkles",
+                title: "Interessen"
+            )
             
-            Text("Wähle aus, was dich am meisten interessiert. Das ist erstmal nur fürs Frontend und wird später mit Empfehlungen verbunden.")
+            Text("Wähle aus, was dich am meisten interessiert. Später nutzen wir das für Empfehlungen und Angebote.")
                 .font(.system(size: 14))
                 .foregroundColor(.gray)
                 .lineSpacing(3)
@@ -154,6 +249,90 @@ struct CustomerOnboardingView: View {
         .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
     }
     
+    // MARK: - Distance
+    
+    private var distanceCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            OnboardingSectionTitle(
+                icon: "location.fill",
+                title: "Umkreis"
+            )
+            
+            Text("Lege fest, in welchem Umkreis du Geschäfte und Angebote entdecken möchtest.")
+                .font(.system(size: 14))
+                .foregroundColor(.gray)
+                .lineSpacing(3)
+            
+            HStack {
+                Text("Umkreis")
+                    .font(.system(size: 15, weight: .semibold))
+                
+                Spacer()
+                
+                Text("\(Int(distanceRadius)) km")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(brandBrown)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(brandBrown.opacity(0.10))
+                    .cornerRadius(14)
+            }
+            
+            Slider(value: $distanceRadius, in: 1...25, step: 1)
+                .tint(brandBrown)
+            
+            HStack {
+                Text("1 km")
+                Spacer()
+                Text("25 km")
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(.gray)
+        }
+        .padding(20)
+        .background(Color.white)
+        .cornerRadius(22)
+        .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
+    }
+    
+    // MARK: - Notifications
+    
+    private var notificationCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            OnboardingSectionTitle(
+                icon: "bell.badge.fill",
+                title: "Mitteilungen"
+            )
+            
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Angebote und Belohnungen erhalten")
+                        .font(.system(size: 15, weight: .bold))
+                    
+                    Text("Du bekommst später Mitteilungen, wenn Favoriten neue Aktionen haben oder du eine Belohnung freischaltest.")
+                        .font(.system(size: 13))
+                        .foregroundColor(.gray)
+                        .lineSpacing(3)
+                }
+                
+                Spacer()
+                
+                Toggle("", isOn: $wantsNotifications)
+                    .labelsHidden()
+                    .tint(brandBrown)
+            }
+            
+            Text("Die echte Push-Berechtigung verbinden wir später mit dem Backend und Apple Push Notifications.")
+                .font(.system(size: 12))
+                .foregroundColor(.gray.opacity(0.85))
+                .lineSpacing(3)
+        }
+        .padding(20)
+        .background(Color.white)
+        .cornerRadius(22)
+        .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
+    }
+    
     // MARK: - Info
     
     private var infoCard: some View {
@@ -167,7 +346,7 @@ struct CustomerOnboardingView: View {
                 Text("Dein Konto ist vorbereitet")
                     .font(.system(size: 15, weight: .bold))
                 
-                Text("Nach dem Start kommst du direkt in die App. Name und E-Mail wurden bereits aus der Registrierung übernommen.")
+                Text("Nach dem Start kommst du direkt in die App. Deine Auswahl speichern wir lokal und verbinden sie später mit deinem Backend-Profil.")
                     .font(.system(size: 13))
                     .foregroundColor(.gray)
                     .lineSpacing(3)
@@ -196,14 +375,46 @@ struct CustomerOnboardingView: View {
             .cornerRadius(16)
             .shadow(color: brandBrown.opacity(0.22), radius: 12, x: 0, y: 6)
         }
+        .buttonStyle(.plain)
+    }
+    
+    // MARK: - Functions
+    
+    private func loadStoredOnboardingData() {
+        selectedInterest = storedCustomerInterest
+        distanceRadius = Double(storedDistanceRadius)
+        wantsNotifications = storedWantsNotifications
     }
     
     private func finishCustomerOnboarding() {
+        storedCustomerInterest = selectedInterest
+        storedDistanceRadius = Int(distanceRadius)
+        storedWantsNotifications = wantsNotifications
+        
         selectedMainTab = 0
         
         withAnimation(.spring()) {
             authVM.finishAsCustomer()
             isLoggedIn = true
+        }
+    }
+}
+
+// MARK: - Helper Components
+
+struct OnboardingSectionTitle: View {
+    let icon: String
+    let title: String
+    
+    private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .foregroundColor(brandBrown)
+            
+            Text(title)
+                .font(.system(size: 20, weight: .bold))
         }
     }
 }

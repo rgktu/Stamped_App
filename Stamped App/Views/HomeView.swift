@@ -4,8 +4,7 @@ import UIKit
 struct HomeView: View {
     @EnvironmentObject var authVM: AuthViewModel
     @EnvironmentObject var businessStore: BusinessStore
-    
-    @Binding var shops: [Shop]
+    @EnvironmentObject var shopStore: ShopStore
     
     @State private var isSearching = false
     @State private var selectedCategory = "Alle"
@@ -17,24 +16,21 @@ struct HomeView: View {
     
     private let categories = [
         "Alle",
-        "Fashion",
-        "Food",
-        "Blumen",
-        "Gesundheit",
-        "Beauty",
-        "Technik",
-        "Bäckerei",
         "Café",
+        "Bäckerei",
         "Restaurant",
-        "Konditorei"
-    ]
+        "Bar",
+        "Snack/Imbiss"
+      ]
     
     private var businessShop: Shop? {
+        guard businessStore.profile.isPublished else { return nil }
+        guard let activeCard = businessStore.activeStampCard else { return nil }
+        
         let name = businessStore.profile.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         
         let category = businessStore.profile.category.trimmingCharacters(in: .whitespacesAndNewlines)
-        let activeCard = businessStore.activeStampCard
         let cleanCategory = category.isEmpty ? "Geschäft" : category
         
         return Shop(
@@ -45,11 +41,9 @@ struct HomeView: View {
             imageName: "",
             color: themeBrown,
             currentStamps: 0,
-            totalStamps: activeCard?.requiredStamps ?? 10,
-            rewardText: activeCard?.rewardText ?? "Belohnung folgt",
-            rewardDescription: activeCard == nil
-                ? "Noch keine aktive Stempelkarte"
-                : "Sammle \(activeCard?.requiredStamps ?? 10) Stempel",
+            totalStamps: activeCard.requiredStamps,
+            rewardText: activeCard.rewardText,
+            rewardDescription: "Sammle \(activeCard.requiredStamps) Stempel",
             isFavorite: ownBusinessIsFavorite,
             isNew: true,
             isOwnBusiness: true,
@@ -58,43 +52,18 @@ struct HomeView: View {
         )
     }
     
-    private var businessShopBinding: Binding<Shop>? {
-        guard businessShop != nil else { return nil }
-        
-        return Binding(
-            get: {
-                businessShop ?? Shop(
-                    id: Shop.ownBusinessPreviewId,
-                    name: "",
-                    category: "Geschäft",
-                    subHeadline: "Geschäft • Dein Geschäft",
-                    imageName: "",
-                    color: themeBrown,
-                    currentStamps: 0,
-                    totalStamps: 10,
-                    rewardText: "Belohnung folgt",
-                    rewardDescription: "Sammle 10 Stempel",
-                    isFavorite: ownBusinessIsFavorite,
-                    isNew: true,
-                    isOwnBusiness: true
-                )
-            },
-            set: { newValue in
-                ownBusinessIsFavorite = newValue.isFavorite
-            }
-        )
+    private var filteredNormalShopIDs: [UUID] {
+        shopStore.shops
+            .filter { !$0.isOwnBusiness }
+            .filter { shopMatchesSelectedCategory($0) }
+            .map { $0.id }
     }
     
-    private var filteredNormalShopIndices: [Int] {
-        shops.indices.filter { index in
-            shopMatchesSelectedCategory(shops[index])
-        }
-    }
-    
-    private var favoriteNormalShopIndices: [Int] {
-        shops.indices.filter { index in
-            shops[index].isFavorite
-        }
+    private var favoriteNormalShopIDs: [UUID] {
+        shopStore.shops
+            .filter { !$0.isOwnBusiness }
+            .filter { $0.isFavorite }
+            .map { $0.id }
     }
     
     private var shouldShowBusinessShopInNearMe: Bool {
@@ -103,16 +72,15 @@ struct HomeView: View {
     }
     
     private var shouldShowBusinessShopInFavorites: Bool {
-        guard businessShop != nil else { return false }
-        return ownBusinessIsFavorite
+        businessShop != nil && ownBusinessIsFavorite
     }
     
     private var hasNearMeContent: Bool {
-        shouldShowBusinessShopInNearMe || !filteredNormalShopIndices.isEmpty
+        shouldShowBusinessShopInNearMe || !filteredNormalShopIDs.isEmpty
     }
     
     private var hasFavoritesContent: Bool {
-        shouldShowBusinessShopInFavorites || !favoriteNormalShopIndices.isEmpty
+        shouldShowBusinessShopInFavorites || !favoriteNormalShopIDs.isEmpty
     }
     
     var body: some View {
@@ -136,18 +104,19 @@ struct HomeView: View {
                 }
                 .background(Color.white)
             }
-            .navigationDestination(for: String.self) { view in
-                if view == "AllFavorites" {
-                    AllFavoritesView(shops: $shops)
-                }
-            }
             .navigationDestination(for: Shop.self) { shop in
                 destinationForShop(shop)
             }
             .fullScreenCover(isPresented: $isSearching) {
-                SearchView(shops: $shops, isSearching: $isSearching)
+                SearchView(isSearching: $isSearching)
                     .environmentObject(authVM)
                     .environmentObject(businessStore)
+                    .environmentObject(shopStore)
+            }
+            .onChange(of: businessStore.profile.isPublished) { _, isPublished in
+                if !isPublished {
+                    ownBusinessIsFavorite = false
+                }
             }
         }
     }
@@ -158,16 +127,31 @@ struct HomeView: View {
             BusinessDashboardView()
                 .environmentObject(authVM)
                 .environmentObject(businessStore)
-        } else if let index = shops.firstIndex(where: { $0.id == shop.id }) {
-            ShopDetailView(shop: $shops[index])
         } else {
-            ShopDetailView(shop: .constant(shop))
+            ShopDetailView(shop: shopStore.binding(for: shop))
         }
+    }
+    
+    private func shopForID(_ id: UUID) -> Shop? {
+        shopStore.shop(for: id)
     }
     
     private func shopMatchesSelectedCategory(_ shop: Shop) -> Bool {
         selectedCategory == "Alle" ||
         shop.category.localizedCaseInsensitiveContains(selectedCategory)
+    }
+    
+    private func toggleFavorite(shopID: UUID) {
+        shopStore.toggleFavorite(shopID: shopID)
+    }
+    
+    private func toggleOwnBusinessFavorite() {
+        guard businessShop != nil else {
+            ownBusinessIsFavorite = false
+            return
+        }
+        
+        ownBusinessIsFavorite.toggle()
     }
     
     private var headerSection: some View {
@@ -234,9 +218,12 @@ struct HomeView: View {
                 
                 Spacer()
                 
-                Button(action: {
-                    path.append("AllFavorites")
-                }) {
+                NavigationLink {
+                    AllFavoritesView()
+                        .environmentObject(authVM)
+                        .environmentObject(businessStore)
+                        .environmentObject(shopStore)
+                } label: {
                     Text("Alle anzeigen")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(themeBrown)
@@ -248,22 +235,30 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 15) {
                     if shouldShowBusinessShopInFavorites,
-                       let businessShopBinding {
+                       let businessShop {
                         FavoriteCard(
-                            shop: businessShopBinding,
+                            shop: businessShop,
                             onOpen: {
-                                path.append(businessShopBinding.wrappedValue)
+                                path.append(businessShop)
+                            },
+                            onToggleFavorite: {
+                                toggleOwnBusinessFavorite()
                             }
                         )
                     }
                     
-                    ForEach(favoriteNormalShopIndices, id: \.self) { index in
-                        FavoriteCard(
-                            shop: $shops[index],
-                            onOpen: {
-                                path.append(shops[index])
-                            }
-                        )
+                    ForEach(favoriteNormalShopIDs, id: \.self) { id in
+                        if let shop = shopForID(id) {
+                            FavoriteCard(
+                                shop: shop,
+                                onOpen: {
+                                    path.append(shop)
+                                },
+                                onToggleFavorite: {
+                                    toggleFavorite(shopID: id)
+                                }
+                            )
+                        }
                     }
                 }
                 .padding(.horizontal)
@@ -281,22 +276,30 @@ struct HomeView: View {
             if hasNearMeContent {
                 VStack(spacing: 8) {
                     if shouldShowBusinessShopInNearMe,
-                       let businessShopBinding {
+                       let businessShop {
                         NearMeRow(
-                            shop: businessShopBinding,
+                            shop: businessShop,
                             onOpen: {
-                                path.append(businessShopBinding.wrappedValue)
+                                path.append(businessShop)
+                            },
+                            onToggleFavorite: {
+                                toggleOwnBusinessFavorite()
                             }
                         )
                     }
                     
-                    ForEach(filteredNormalShopIndices, id: \.self) { index in
-                        NearMeRow(
-                            shop: $shops[index],
-                            onOpen: {
-                                path.append(shops[index])
-                            }
-                        )
+                    ForEach(filteredNormalShopIDs, id: \.self) { id in
+                        if let shop = shopForID(id) {
+                            NearMeRow(
+                                shop: shop,
+                                onOpen: {
+                                    path.append(shop)
+                                },
+                                onToggleFavorite: {
+                                    toggleFavorite(shopID: id)
+                                }
+                            )
+                        }
                     }
                 }
                 .padding(.horizontal)
@@ -328,47 +331,12 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Favorite Heart Button
-
-struct FavoriteHeartButton: View {
-    @Binding var isFavorite: Bool
-    
-    var size: CGFloat = 38
-    
-    private let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
-    
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.55)) {
-                isFavorite.toggle()
-            }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: size, height: size)
-                    .shadow(color: .black.opacity(0.12), radius: 5, x: 0, y: 2)
-                
-                Image(systemName: isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: size * 0.48, weight: .bold))
-                    .foregroundColor(isFavorite ? .red : themeBrown)
-                    .scaleEffect(isFavorite ? 1.12 : 1.0)
-            }
-            .frame(width: size + 10, height: size + 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(.spring(response: 0.22, dampingFraction: 0.55), value: isFavorite)
-    }
-}
-
 // MARK: - Favorite Card
 
 struct FavoriteCard: View {
-    @Binding var shop: Shop
+    let shop: Shop
     let onOpen: () -> Void
+    let onToggleFavorite: () -> Void
     
     private let cardWidth: CGFloat = 220
     private let imageHeight: CGFloat = 130
@@ -383,8 +351,12 @@ struct FavoriteCard: View {
                 }
                 .buttonStyle(.plain)
                 
-                FavoriteHeartButton(isFavorite: $shop.isFavorite, size: 38)
-                    .padding(10)
+                FavoriteHeartButton(
+                    isFavorite: shop.isFavorite,
+                    action: onToggleFavorite,
+                    size: 38
+                )
+                .padding(10)
             }
             
             Button(action: onOpen) {
@@ -410,8 +382,9 @@ struct FavoriteCard: View {
 // MARK: - Near Me Row
 
 struct NearMeRow: View {
-    @Binding var shop: Shop
+    let shop: Shop
     let onOpen: () -> Void
+    let onToggleFavorite: () -> Void
     
     private let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
     
@@ -450,10 +423,15 @@ struct NearMeRow: View {
                     
                     Spacer()
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             
-            FavoriteHeartButton(isFavorite: $shop.isFavorite, size: 36)
+            FavoriteHeartButton(
+                isFavorite: shop.isFavorite,
+                action: onToggleFavorite,
+                size: 36
+            )
         }
         .padding()
         .background(Color.white)

@@ -52,6 +52,8 @@ struct BusinessProfileEditView: View {
             VStack(spacing: 24) {
                 header
                 
+                publishWarningCard
+                
                 coverImageSection
                 
                 publicInformationCard
@@ -116,6 +118,64 @@ struct BusinessProfileEditView: View {
             Spacer()
             
             Color.clear.frame(width: 23, height: 23)
+        }
+    }
+    
+    private var publishWarningCard: some View {
+        Group {
+            if businessStore.profile.isPublished {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "eye.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.green)
+                        .padding(.top, 2)
+                    
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Dein Geschäft ist aktuell online")
+                            .font(.system(size: 15, weight: .bold))
+                        
+                        Text("Wenn du Name, Kategorie oder Adresse leer speicherst, wird dein Geschäft automatisch offline genommen.")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .lineSpacing(3)
+                    }
+                    
+                    Spacer()
+                }
+                .padding(16)
+                .background(Color.green.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(Color.green.opacity(0.16), lineWidth: 1)
+                )
+                .cornerRadius(18)
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.orange)
+                        .padding(.top, 2)
+                    
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Dein Geschäft ist noch offline")
+                            .font(.system(size: 15, weight: .bold))
+                        
+                        Text("Hinterlege Name, Kategorie und Adresse. Danach brauchst du eine aktive Stempelkarte, bevor du dein Geschäft veröffentlichen kannst.")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .lineSpacing(3)
+                    }
+                    
+                    Spacer()
+                }
+                .padding(16)
+                .background(Color.orange.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(Color.orange.opacity(0.16), lineWidth: 1)
+                )
+                .cornerRadius(18)
+            }
         }
     }
     
@@ -351,6 +411,8 @@ struct BusinessProfileEditView: View {
     
     private func saveProfile() {
         let cleanName = businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
         
         guard !cleanName.isEmpty else {
             showMissingNameAlert = true
@@ -358,8 +420,8 @@ struct BusinessProfileEditView: View {
         }
         
         businessStore.profile.businessName = cleanName
-        businessStore.profile.category = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        businessStore.profile.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        businessStore.profile.category = cleanCategory
+        businessStore.profile.address = cleanAddress
         businessStore.profile.description = description.trimmingCharacters(in: .whitespacesAndNewlines)
         businessStore.profile.legalForm = legalForm.trimmingCharacters(in: .whitespacesAndNewlines)
         businessStore.profile.vatId = vatId
@@ -367,6 +429,8 @@ struct BusinessProfileEditView: View {
             .uppercased()
         businessStore.profile.taxNumber = taxNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         businessStore.profile.coverImageData = coverImageData
+        
+        businessStore.ensurePublishStateIsValid()
         
         showSavedAlert = true
     }
@@ -431,7 +495,17 @@ private struct BusinessEditMenuField: View {
     @Binding var selection: String
     let options: [String]
     
+    @State private var showOptions = false
+    
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    
+    private var displayText: String {
+        selection.isEmpty ? placeholder : selection
+    }
+    
+    private var displayColor: Color {
+        selection.isEmpty ? Color.gray.opacity(0.55) : Color.primary
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -442,31 +516,49 @@ private struct BusinessEditMenuField: View {
             }
             .foregroundColor(brandBrown)
             
-            Menu {
-                ForEach(options, id: \.self) { option in
-                    Button(option) {
-                        selection = option
-                    }
-                }
-            } label: {
+            Button(action: {
+                showOptions = true
+            }) {
                 HStack {
-                    Text(selection.isEmpty ? placeholder : selection)
-                        .foregroundColor(selection.isEmpty ? .gray : .primary)
+                    Text(displayText)
+                        .font(.system(size: 16))
+                        .foregroundColor(displayColor)
+                        .multilineTextAlignment(.leading)
                     
                     Spacer()
                     
-                    Image(systemName: "chevron.down")
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(brandBrown.opacity(0.75))
                 }
-                .font(.system(size: 16))
                 .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white)
                 .cornerRadius(12)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
                         .stroke(Color.gray.opacity(0.2), lineWidth: 1)
                 )
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog(
+                placeholder,
+                isPresented: $showOptions,
+                titleVisibility: .visible
+            ) {
+                ForEach(options, id: \.self) { option in
+                    Button(option) {
+                        selection = option
+                    }
+                }
+                
+                if !selection.isEmpty {
+                    Button("Auswahl entfernen", role: .destructive) {
+                        selection = ""
+                    }
+                }
+                
+                Button("Abbrechen", role: .cancel) { }
             }
         }
     }

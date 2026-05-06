@@ -4,6 +4,8 @@ import MapKit
 
 struct ShopDetailView: View {
     @Binding var shop: Shop
+    var showFavoriteButton: Bool = true
+    
     @Environment(\.dismiss) private var dismiss
     
     private let brownColor = Color(red: 0.55, green: 0.35, blue: 0.25)
@@ -43,6 +45,10 @@ struct ShopDetailView: View {
                     
                     rewardBox
                     
+                    if shop.hasActiveOffers {
+                        offersSection
+                    }
+                    
                     locationBox
                     
                     Spacer(minLength: 90)
@@ -54,14 +60,19 @@ struct ShopDetailView: View {
         .background(Color.white.ignoresSafeArea())
     }
     
+    // MARK: - Header
+    
     private var header: some View {
         ZStack {
             HStack {
-                Button(action: { dismiss() }) {
+                Button(action: {
+                    dismiss()
+                }) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.black)
                 }
+                .buttonStyle(.plain)
                 
                 Spacer()
             }
@@ -76,6 +87,8 @@ struct ShopDetailView: View {
         .background(Color.white)
     }
     
+    // MARK: - Image Card
+    
     private var imageCard: some View {
         ZStack(alignment: .bottomLeading) {
             ShopImageFillView(
@@ -86,15 +99,17 @@ struct ShopDetailView: View {
             .frame(height: 200)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             
-            VStack {
-                HStack {
-                    Spacer()
+            if showFavoriteButton {
+                VStack {
+                    HStack {
+                        Spacer()
+                        
+                        favoriteButton
+                            .padding(15)
+                    }
                     
-                    FavoriteHeartButton(isFavorite: $shop.isFavorite, size: 42)
-                        .padding(15)
+                    Spacer()
                 }
-                
-                Spacer()
             }
             
             VStack(alignment: .leading, spacing: 6) {
@@ -129,6 +144,37 @@ struct ShopDetailView: View {
         .padding(.horizontal)
     }
     
+    private var favoriteButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
+                shop.isFavorite.toggle()
+            }
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.94))
+                    .frame(width: 42, height: 42)
+                    .shadow(
+                        color: Color.black.opacity(0.14),
+                        radius: 9,
+                        x: 0,
+                        y: 5
+                    )
+                
+                Image(systemName: shop.isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(shop.isFavorite ? .red : .gray)
+                    .scaleEffect(shop.isFavorite ? 1.06 : 1.0)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(shop.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
+    }
+    
+    // MARK: - Progress Headline
+    
     private var progressHeadline: some View {
         VStack(spacing: 6) {
             if shop.currentStamps >= shop.totalStamps {
@@ -149,6 +195,8 @@ struct ShopDetailView: View {
         }
         .padding(.horizontal, 30)
     }
+    
+    // MARK: - Progress Bar
     
     private var progressBar: some View {
         VStack(spacing: 7) {
@@ -179,6 +227,8 @@ struct ShopDetailView: View {
         }
         .padding(.horizontal, 28)
     }
+    
+    // MARK: - Stamp Board
     
     private var stampBoard: some View {
         VStack {
@@ -220,6 +270,8 @@ struct ShopDetailView: View {
         .padding(.horizontal)
     }
     
+    // MARK: - Reward Box
+    
     private var rewardBox: some View {
         HStack(spacing: 12) {
             ZStack {
@@ -249,6 +301,67 @@ struct ShopDetailView: View {
         .cornerRadius(18)
         .padding(.horizontal)
     }
+    
+    // MARK: - Offers
+    
+    private var offersSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Aktuelle Angebote")
+                .font(.system(size: 20, weight: .bold))
+            
+            VStack(spacing: 10) {
+                ForEach(shop.visibleOffers) { offer in
+                    HStack(alignment: .top, spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(brownColor.opacity(0.12))
+                                .frame(width: 40, height: 40)
+                            
+                            Image(systemName: "tag.fill")
+                                .foregroundColor(brownColor)
+                                .font(.system(size: 15, weight: .bold))
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(offer.title)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(.primary)
+                                
+                                Spacer()
+                                
+                                Text(offer.badgeText)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(brownColor)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(brownColor.opacity(0.10))
+                                    .cornerRadius(10)
+                            }
+                            
+                            Text(offer.description)
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                                .lineLimit(2)
+                            
+                            Text(offer.validUntilText)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .padding(14)
+                    .background(Color.white)
+                    .cornerRadius(16)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.systemGray6).opacity(0.45))
+        .cornerRadius(20)
+        .padding(.horizontal)
+    }
+    
+    // MARK: - Location
     
     private var locationBox: some View {
         VStack(alignment: .leading, spacing: 14) {

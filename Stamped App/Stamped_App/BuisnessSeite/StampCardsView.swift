@@ -151,9 +151,17 @@ struct StampCardsView: View {
     
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "ticket")
-                .font(.system(size: 42, weight: .semibold))
-                .foregroundColor(brandBrown.opacity(0.55))
+            Image("AppLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 86, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .shadow(
+                    color: Color.black.opacity(0.08),
+                    radius: 10,
+                    x: 0,
+                    y: 5
+                )
             
             Text("Noch keine Stempelkarte")
                 .font(.system(size: 21, weight: .bold))
@@ -449,4 +457,43 @@ struct StampCardSmallPreview: View {
             return (color, color.opacity(0.90))
         }
     }
+}
+// MARK: - Previews
+
+#Preview("StampCardsView - Leer") {
+    let store = BusinessStore()
+    store.resetAllBusinessData()
+    
+    return NavigationStack {
+        StampCardsView()
+            .environmentObject(store)
+    }
+}
+
+#Preview("StampCardSmallPreview") {
+    let card = StampCard(
+        title: "Kaffee Karte",
+        rewardText: "1 Kaffee gratis",
+        stampsPerPurchase: 3,
+        requiredStamps: 8,
+        activeUsers: 24,
+        rewardsRedeemed: 6,
+        isActive: true,
+        isDraft: false,
+        stampShape: .coffee,
+        cardMaterial: .kraft
+    )
+    
+    return VStack(spacing: 20) {
+        StampCardSmallPreview(card: card)
+            .frame(width: 188, height: 136)
+        
+        StampCardRow(
+            card: card,
+            onManage: { },
+            onDelete: { }
+        )
+        .padding()
+    }
+    .background(Color(.systemGray6))
 }

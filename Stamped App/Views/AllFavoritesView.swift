@@ -1,11 +1,60 @@
 import SwiftUI
+import UIKit
 
 struct AllFavoritesView: View {
-    @Binding var shops: [Shop]
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authVM: AuthViewModel
+    @EnvironmentObject var businessStore: BusinessStore
+    @EnvironmentObject var shopStore: ShopStore
     
-    private var favoriteIndices: [Int] {
-        shops.indices.filter { shops[$0].isFavorite }
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedShop: Shop?
+    
+    @AppStorage("own_business_is_favorite") private var ownBusinessIsFavorite = false
+    
+    private let themeBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    private var businessShop: Shop? {
+        guard businessStore.profile.isPublished else { return nil }
+        guard let activeCard = businessStore.activeStampCard else { return nil }
+        
+        let name = businessStore.profile.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        
+        let category = businessStore.profile.category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCategory = category.isEmpty ? "Geschäft" : category
+        
+        return Shop(
+            id: Shop.ownBusinessPreviewId,
+            name: name,
+            category: cleanCategory,
+            subHeadline: "\(cleanCategory) • Dein Geschäft",
+            imageName: "",
+            color: themeBrown,
+            currentStamps: 0,
+            totalStamps: activeCard.requiredStamps,
+            rewardText: activeCard.rewardText,
+            rewardDescription: "Sammle \(activeCard.requiredStamps) Stempel",
+            isFavorite: ownBusinessIsFavorite,
+            isNew: true,
+            isOwnBusiness: true,
+            coverImageData: businessStore.profile.coverImageData,
+            address: businessStore.profile.address
+        )
+    }
+    
+    private var favoriteNormalShopIDs: [UUID] {
+        shopStore.shops
+            .filter { !$0.isOwnBusiness }
+            .filter { $0.isFavorite }
+            .map { $0.id }
+    }
+    
+    private var shouldShowBusinessShop: Bool {
+        businessShop != nil && ownBusinessIsFavorite
+    }
+    
+    private var favoritesCount: Int {
+        favoriteNormalShopIDs.count + (shouldShowBusinessShop ? 1 : 0)
     }
     
     var body: some View {
@@ -13,20 +62,38 @@ struct AllFavoritesView: View {
             header
             
             ScrollView(showsIndicators: false) {
-                if favoriteIndices.isEmpty {
+                if favoritesCount == 0 {
                     emptyState
                 } else {
                     VStack(spacing: 18) {
-                        ForEach(favoriteIndices, id: \.self) { index in
-                            NavigationLink {
-                                ShopDetailView(shop: $shops[index])
-                            } label: {
-                                BigFavoriteCard(shop: $shops[index])
-                            }
-                            .buttonStyle(.plain)
+                        if shouldShowBusinessShop,
+                           let businessShop {
+                            BigFavoriteCard(
+                                shop: businessShop,
+                                onOpen: {
+                                    selectedShop = businessShop
+                                },
+                                onToggleFavorite: {
+                                    ownBusinessIsFavorite.toggle()
+                                }
+                            )
                         }
                         
-                        Text("\(favoriteIndices.count) FAVORITEN GESPEICHERT")
+                        ForEach(favoriteNormalShopIDs, id: \.self) { id in
+                            if let shop = shopStore.shop(for: id) {
+                                BigFavoriteCard(
+                                    shop: shop,
+                                    onOpen: {
+                                        selectedShop = shop
+                                    },
+                                    onToggleFavorite: {
+                                        shopStore.toggleFavorite(shopID: id)
+                                    }
+                                )
+                            }
+                        }
+                        
+                        Text("\(favoritesCount) FAVORITEN GESPEICHERT")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.gray.opacity(0.6))
                             .padding(.top, 10)
@@ -39,13 +106,36 @@ struct AllFavoritesView: View {
             }
             .background(Color(.systemGray6).opacity(0.35))
         }
+        .navigationDestination(item: $selectedShop) { shop in
+            if shop.isOwnBusiness && (authVM.canManageBusiness || authVM.isEmployeeAccount) {
+                BusinessDashboardView()
+                    .environmentObject(authVM)
+                    .environmentObject(businessStore)
+            } else {
+                ShopDetailView(shop: shopStore.binding(for: shop))
+            }
+        }
         .navigationBarHidden(true)
+        .onAppear {
+            cleanOwnBusinessFavoriteIfNeeded()
+        }
+        .onChange(of: businessStore.profile.isPublished) { _, _ in
+            cleanOwnBusinessFavoriteIfNeeded()
+        }
+    }
+    
+    private func cleanOwnBusinessFavoriteIfNeeded() {
+        if businessShop == nil {
+            ownBusinessIsFavorite = false
+        }
     }
     
     private var header: some View {
         ZStack {
             HStack {
-                Button(action: { dismiss() }) {
+                Button(action: {
+                    dismiss()
+                }) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.black)
@@ -68,7 +158,7 @@ struct AllFavoritesView: View {
             
             Image(systemName: "heart")
                 .font(.system(size: 44, weight: .semibold))
-                .foregroundColor(Color(red: 0.44, green: 0.31, blue: 0.22).opacity(0.5))
+                .foregroundColor(themeBrown.opacity(0.5))
             
             Text("Keine Favoriten")
                 .font(.system(size: 22, weight: .bold))
@@ -88,61 +178,65 @@ struct AllFavoritesView: View {
 // MARK: - Big Favorite Card
 
 struct BigFavoriteCard: View {
-    @Binding var shop: Shop
+    let shop: Shop
+    let onOpen: () -> Void
+    let onToggleFavorite: () -> Void
     
     private var distanceText: String {
         let parts = shop.subHeadline.components(separatedBy: "•")
-        
-        if let last = parts.last {
-            return last.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        }
-        
-        return shop.subHeadline
+        return parts.last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? shop.subHeadline
     }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
-                    .frame(height: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                
-                Button(action: {
-                    withAnimation(.spring()) {
-                        shop.isFavorite = false
-                    }
-                }) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 38, height: 38)
-                            .shadow(color: .black.opacity(0.10), radius: 4)
-                        
-                        Image(systemName: "heart.fill")
-                            .foregroundColor(.red)
-                            .font(.system(size: 18, weight: .semibold))
-                    }
+                Button(action: onOpen) {
+                    ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
+                        .frame(height: 180)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                
+                FavoriteHeartButton(
+                    isFavorite: shop.isFavorite,
+                    action: onToggleFavorite,
+                    size: 38
+                )
                 .padding(15)
             }
             
-            VStack(alignment: .leading, spacing: 7) {
-                Text(shop.name)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundColor(.black)
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 8) {
+                        Text(shop.name)
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                        
+                        if shop.isOwnBusiness {
+                            Text("DEIN")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color(red: 0.44, green: 0.31, blue: 0.22))
+                                .cornerRadius(5)
+                        }
+                    }
+                    
+                    HStack(spacing: 12) {
+                        Label(shop.category, systemImage: "tag.fill")
+                        Label(distanceText, systemImage: "mappin.and.ellipse")
+                    }
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
                     .lineLimit(1)
-                
-                HStack(spacing: 12) {
-                    Label(shop.category, systemImage: "tag.fill")
-                    Label(distanceText, systemImage: "mappin.and.ellipse")
                 }
-                .font(.system(size: 13))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
+                .padding(15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white)
             }
-            .padding(15)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
+            .buttonStyle(.plain)
         }
         .background(Color.white)
         .cornerRadius(20)

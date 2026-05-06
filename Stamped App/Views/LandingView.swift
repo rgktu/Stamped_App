@@ -1,10 +1,3 @@
-//
-//  LandingView.swift
-//  Stamped App
-//
-//  Created by Göktu Sen on 29.04.26.
-//
-
 import SwiftUI
 
 struct LandingView: View {
@@ -17,71 +10,22 @@ struct LandingView: View {
                 RotatingBackgroundView()
                     .ignoresSafeArea()
                 
-                VStack(spacing: 25) {
+                VStack(spacing: 0) {
                     Spacer()
                     
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 22)
-                            .fill(Color.brandBrown)
-                            .frame(width: 85, height: 85)
-                            .shadow(
-                                color: Color.brandBrown.opacity(0.3),
-                                radius: 15,
-                                x: 0,
-                                y: 10
-                            )
+                    VStack(spacing: 28) {
+                        logoView
                         
-                        Image(systemName: "ticket.fill")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 40)
-                            .foregroundColor(.white)
+                        titleSection
                     }
-                    
-                    VStack(spacing: 12) {
-                        Text("Sammle Stempel,\nerhalte Rabatte")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .multilineTextAlignment(.center)
-                        
-                        Text("Deine digitale Stempelkarte.")
-                            .font(.system(size: 17, design: .rounded))
-                            .foregroundColor(.gray)
-                    }
+                    .padding(.top, 20)
                     
                     Spacer()
                     
-                    VStack(spacing: 16) {
-                        BrandButton(title: "Mit E-Mail registrieren", icon: "envelope.fill") {
-                            showRegister = true
-                        }
-                    }
-                    
-                    Text("ODER")
-                        .font(.caption2)
-                        .foregroundColor(.gray)
-                        .padding(.vertical, 8)
-                    
-                    Button(action: {
-                        showLogin = true
-                    }) {
-                        HStack(spacing: 4) {
-                            Text("Schon ein Konto?")
-                                .foregroundColor(.gray)
-                            
-                            Text("Login")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(.black)
-                        }
-                    }
-                    
-                    Text("Durch die Registrierung stimmst du unseren AGB zu.")
-                        .font(.system(size: 11))
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(.gray)
-                        .padding(.horizontal, 30)
-                        .padding(.bottom, 10)
+                    bottomSection
                 }
-                .padding(30)
+                .padding(.horizontal, 30)
+                .padding(.bottom, 18)
             }
             .navigationDestination(isPresented: $showRegister) {
                 RegisterView()
@@ -89,6 +33,81 @@ struct LandingView: View {
             .navigationDestination(isPresented: $showLogin) {
                 LoginView()
             }
+        }
+    }
+    
+    private var logoView: some View {
+        Image("AppLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 148, height: 148)
+            .shadow(
+                color: Color.brandBrown.opacity(0.24),
+                radius: 18,
+                x: 0,
+                y: 10
+            )
+            .accessibilityLabel("Stamped App Logo")
+    }
+    
+    private var titleSection: some View {
+        VStack(spacing: 13) {
+            Text("Sammle Stempel,\nerhalte Rabatte")
+                .font(.system(size: 35, weight: .bold, design: .rounded))
+                .foregroundColor(.black)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2)
+                .minimumScaleFactor(0.85)
+            
+            Text("Deine digitale Stempelkarte für lokale Lieblingsorte.")
+                .font(.system(size: 17, weight: .regular, design: .rounded))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .padding(.horizontal, 10)
+        }
+    }
+    
+    private var bottomSection: some View {
+        VStack(spacing: 18) {
+            BrandButton(title: "Mit E-Mail registrieren", icon: "envelope.fill") {
+                showRegister = true
+            }
+            .shadow(
+                color: Color.brandBrown.opacity(0.18),
+                radius: 18,
+                x: 0,
+                y: 10
+            )
+            
+            Text("ODER")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.gray.opacity(0.8))
+                .tracking(1.2)
+                .padding(.top, 6)
+            
+            Button(action: {
+                showLogin = true
+            }) {
+                HStack(spacing: 5) {
+                    Text("Schon ein Konto?")
+                        .foregroundColor(.gray)
+                    
+                    Text("Login")
+                        .fontWeight(.bold)
+                        .foregroundColor(.black)
+                }
+                .font(.system(size: 16, design: .rounded))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+            
+            Text("Durch die Registrierung stimmst du unseren AGB zu.")
+                .font(.system(size: 11, weight: .regular, design: .rounded))
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray.opacity(0.85))
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
         }
     }
 }

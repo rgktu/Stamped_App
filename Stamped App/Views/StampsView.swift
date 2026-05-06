@@ -7,8 +7,12 @@ struct StampsView: View {
     private let brandColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     private let successColor = Color(red: 0.12, green: 0.69, blue: 0.47)
     
-    private var stampShops: [Shop] {
-        shops.filter { !$0.isOwnBusiness }
+    @State private var selectedShopIndex: Int? = nil
+    
+    private var stampShopIndices: [Int] {
+        shops.indices.filter { index in
+            !shops[index].isOwnBusiness && shops[index].currentStamps > 0
+        }
     }
     
     var body: some View {
@@ -45,23 +49,27 @@ struct StampsView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
                         
-                        if stampShops.isEmpty {
+                        if stampShopIndices.isEmpty {
                             emptyState
                                 .padding(.horizontal)
                         } else {
                             VStack(spacing: 16) {
-                                ForEach(shops.indices, id: \.self) { index in
-                                    if !shops[index].isOwnBusiness {
-                                        if shops[index].currentStamps >= shops[index].totalStamps {
-                                            RewardReadyCard(shop: $shops[index], color: successColor)
-                                        } else {
-                                            NavigationLink {
-                                                ShopDetailView(shop: $shops[index])
-                                            } label: {
-                                                StampProgressCard(shop: shops[index], color: brandColor)
+                                ForEach(stampShopIndices, id: \.self) { index in
+                                    if shops[index].currentStamps >= shops[index].totalStamps {
+                                        RewardReadyCard(
+                                            shop: $shops[index],
+                                            onOpenDetail: {
+                                                selectedShopIndex = index
                                             }
-                                            .buttonStyle(.plain)
-                                        }
+                                        )
+                                    } else {
+                                        StampProgressCard(
+                                            shop: shops[index],
+                                            color: brandColor,
+                                            onOpenDetail: {
+                                                selectedShopIndex = index
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -72,22 +80,54 @@ struct StampsView: View {
                     }
                 }
             }
+            .navigationDestination(
+                isPresented: Binding(
+                    get: { selectedShopIndex != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            selectedShopIndex = nil
+                        }
+                    }
+                )
+            ) {
+                if let selectedShopIndex,
+                   shops.indices.contains(selectedShopIndex) {
+                    ShopDetailView(
+                        shop: $shops[selectedShopIndex],
+                        showFavoriteButton: false
+                    )
+                } else {
+                    EmptyView()
+                }
+            }
         }
     }
     
     private func totalStampsCount() -> Int {
-        stampShops.reduce(0) { $0 + $1.currentStamps }
+        stampShopIndices.reduce(0) { total, index in
+            total + shops[index].currentStamps
+        }
     }
     
     private func readyRewardsCount() -> Int {
-        stampShops.filter { $0.currentStamps >= $0.totalStamps }.count
+        stampShopIndices.filter { index in
+            shops[index].currentStamps >= shops[index].totalStamps
+        }.count
     }
     
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "ticket")
-                .font(.system(size: 42, weight: .semibold))
-                .foregroundColor(brandColor.opacity(0.45))
+            Image("AppLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 86, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .shadow(
+                    color: Color.black.opacity(0.08),
+                    radius: 10,
+                    x: 0,
+                    y: 5
+                )
             
             Text("Noch keine Stempel")
                 .font(.system(size: 21, weight: .bold))
@@ -140,6 +180,7 @@ struct StatusCard: View {
 struct StampProgressCard: View {
     let shop: Shop
     let color: Color
+    let onOpenDetail: () -> Void
     
     private var progressValue: Double {
         guard shop.totalStamps > 0 else { return 0 }
@@ -147,44 +188,43 @@ struct StampProgressCard: View {
     }
     
     var body: some View {
-        HStack(spacing: 15) {
-            ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
-                .frame(width: 62, height: 62)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            
-            VStack(alignment: .leading, spacing: 7) {
-                Text(shop.name)
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
+        Button(action: onOpenDetail) {
+            HStack(spacing: 15) {
+                ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
+                    .frame(width: 62, height: 62)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Color(.systemGray5))
-                            .frame(height: 8)
-                        
-                        Capsule()
-                            .fill(color)
-                            .frame(width: max(8, geo.size.width * progressValue), height: 8)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(shop.name)
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color(.systemGray5))
+                                .frame(height: 8)
+                            
+                            Capsule()
+                                .fill(color)
+                                .frame(width: max(8, geo.size.width * progressValue), height: 8)
+                        }
                     }
+                    .frame(height: 8)
+                    
+                    Text("\(shop.currentStamps) von \(shop.totalStamps) Stempeln")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
-                .frame(height: 8)
                 
-                Text("\(shop.currentStamps) von \(shop.totalStamps) Stempeln")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Spacer()
             }
-            
-            Spacer()
-            
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(.secondary)
+            .padding()
+            .background(Color.white)
+            .cornerRadius(20)
         }
-        .padding()
-        .background(Color.white)
-        .cornerRadius(20)
+        .buttonStyle(.plain)
     }
 }
 
@@ -193,9 +233,12 @@ struct StampProgressCard: View {
 struct RewardReadyCard: View {
     @Binding var shop: Shop
     
-    let color: Color
+    let onOpenDetail: () -> Void
     
     @State private var showRedeemSheet = false
+    
+    private let brandColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    private let successColor = Color(red: 0.12, green: 0.69, blue: 0.47)
     
     var body: some View {
         VStack(spacing: 0) {
@@ -207,32 +250,35 @@ struct RewardReadyCard: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(color)
+                    .background(successColor)
                     .cornerRadius(10)
                     .padding(.trailing, 14)
                     .padding(.top, 12)
             }
             
             VStack(alignment: .leading, spacing: 15) {
-                HStack(spacing: 15) {
-                    ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
-                        .frame(width: 62, height: 62)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(shop.name)
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
+                Button(action: onOpenDetail) {
+                    HStack(spacing: 15) {
+                        ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
+                            .frame(width: 62, height: 62)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         
-                        Text("Stempelkarte voll!")
-                            .font(.subheadline)
-                            .foregroundColor(color)
-                            .bold()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(shop.name)
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                            
+                            Text("Stempelkarte voll!")
+                                .font(.subheadline)
+                                .foregroundColor(brandColor)
+                                .bold()
+                        }
+                        
+                        Spacer()
                     }
-                    
-                    Spacer()
                 }
+                .buttonStyle(.plain)
                 
                 Button(action: {
                     showRedeemSheet = true
@@ -245,9 +291,10 @@ struct RewardReadyCard: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(color)
+                    .background(brandColor)
                     .cornerRadius(15)
                 }
+                .buttonStyle(.plain)
             }
             .padding([.horizontal, .bottom])
         }
@@ -255,10 +302,10 @@ struct RewardReadyCard: View {
         .cornerRadius(25)
         .overlay(
             RoundedRectangle(cornerRadius: 25)
-                .stroke(color.opacity(0.3), lineWidth: 2)
+                .stroke(successColor.opacity(0.3), lineWidth: 2)
         )
         .sheet(isPresented: $showRedeemSheet) {
-            RedeemRewardView(shop: shop)
+            RedeemRewardView(shop: $shop)
         }
     }
 }
@@ -266,84 +313,258 @@ struct RewardReadyCard: View {
 // MARK: - Redeem Reward View
 
 struct RedeemRewardView: View {
-    let shop: Shop
+    @Binding var shop: Shop
     
-    @Environment(\.dismiss) var dismiss
+    @Environment(\.dismiss) private var dismiss
     
+    @State private var showRedeemedAlert = false
+    @State private var didRedeem = false
+    
+    private let brandBrown = Color(red: 0.44, green: 0.31, blue: 0.22)
     private let successColor = Color(red: 0.12, green: 0.69, blue: 0.47)
     
     var body: some View {
         NavigationStack {
-            VStack(spacing: 28) {
-                header
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color.white,
+                        Color(red: 0.97, green: 0.95, blue: 0.93)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
                 
-                ShopImageFillView(shop: shop, placeholderSystemName: "storefront")
-                    .frame(width: 300, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: .black.opacity(0.05), radius: 12, x: 0, y: 6)
-                
-                qrCard
-                
-                Text(shop.rewardText)
-                    .font(.headline)
-                    .padding(.horizontal, 30)
-                    .padding(.vertical, 15)
-                    .background(successColor.opacity(0.1))
-                    .foregroundColor(successColor)
-                    .clipShape(Capsule())
-                
-                Spacer()
-                
-                Text("Zeige diesen Code an der Kasse vor,\num deinen Gewinn einzulösen.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 34)
-                    .padding(.bottom, 40)
+                VStack(spacing: 0) {
+                    header
+                    
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 26) {
+                            rewardHeaderCard
+                            
+                            qrCodeCard
+                            
+                            instructionCard
+                            
+                            redeemButton
+                            
+                            Spacer(minLength: 40)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 18)
+                        .padding(.bottom, 40)
+                    }
+                }
             }
-            .background(Color.white.ignoresSafeArea())
+            .alert("Gewinn eingelöst", isPresented: $showRedeemedAlert) {
+                Button("OK") {
+                    dismiss()
+                }
+            } message: {
+                Text("Der Gewinn wurde eingelöst. Deine Stempelkarte wurde wieder auf 0 gesetzt.")
+            }
         }
     }
     
     private var header: some View {
         HStack {
-            Button(action: { dismiss() }) {
+            Button(action: {
+                dismiss()
+            }) {
                 Image(systemName: "arrow.left")
-                    .font(.title2)
+                    .font(.system(size: 25, weight: .medium))
                     .foregroundColor(.black)
             }
+            .buttonStyle(.plain)
             
             Spacer()
             
             Text("DEIN GEWINN")
-                .font(.headline)
-                .tracking(1)
+                .font(.system(size: 18, weight: .bold))
+                .tracking(1.5)
             
             Spacer()
             
-            Color.clear.frame(width: 24, height: 24)
+            Color.clear
+                .frame(width: 25, height: 25)
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 24)
         .padding(.top, 18)
+        .padding(.bottom, 8)
     }
     
-    private var qrCard: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 30)
-                .fill(Color.white)
-                .shadow(color: .black.opacity(0.05), radius: 20)
-                .frame(width: 300, height: 300)
+    private var rewardHeaderCard: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                Circle()
+                    .fill(successColor.opacity(0.12))
+                    .frame(width: 86, height: 86)
+                
+                Image(systemName: didRedeem ? "checkmark.seal.fill" : "gift.fill")
+                    .font(.system(size: 38, weight: .semibold))
+                    .foregroundColor(didRedeem ? successColor : brandBrown)
+            }
             
-            Image(systemName: "qrcode")
-                .resizable()
-                .interpolation(.none)
-                .padding(42)
-                .frame(width: 280, height: 280)
+            VStack(spacing: 8) {
+                Text(didRedeem ? "Gewinn eingelöst" : "Gewinn freigeschaltet")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .multilineTextAlignment(.center)
+                
+                Text(shop.rewardText)
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .foregroundColor(brandBrown)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(brandBrown.opacity(0.09))
+                    .clipShape(Capsule())
+            }
             
-            QRFrameCorners()
-                .stroke(Color.brown.opacity(0.6), lineWidth: 4)
-                .frame(width: 260, height: 260)
+            Text(didRedeem ? "Deine Stempelkarte wurde zurückgesetzt." : "Zeige diesen QR-Code an der Kasse vor, damit dein Gewinn eingelöst werden kann.")
+                .font(.system(size: 14))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .padding(.horizontal, 10)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 18)
+        .background(Color.white)
+        .cornerRadius(30)
+        .shadow(color: Color.black.opacity(0.045), radius: 18, x: 0, y: 10)
+    }
+    
+    private var qrCodeCard: some View {
+        VStack(spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("EINLÖSECODE")
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(1.4)
+                        .foregroundColor(.gray)
+                    
+                    Text(shop.name)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                }
+                
+                Spacer()
+                
+                Text(didRedeem ? "EINGELÖST" : "AKTIV")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(didRedeem ? successColor : brandBrown)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background((didRedeem ? successColor : brandBrown).opacity(0.10))
+                    .clipShape(Capsule())
+            }
+            
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.white)
+                    .frame(height: 310)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color.black.opacity(0.05), lineWidth: 1)
+                    )
+                
+                Image(systemName: "qrcode")
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .padding(54)
+                    .frame(width: 290, height: 290)
+                    .foregroundColor(.black)
+                    .opacity(didRedeem ? 0.25 : 1.0)
+                
+                QRFrameCorners()
+                    .stroke(didRedeem ? successColor.opacity(0.45) : brandBrown.opacity(0.48), lineWidth: 4)
+                    .frame(width: 255, height: 255)
+                
+                if didRedeem {
+                    VStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 54, weight: .bold))
+                            .foregroundColor(successColor)
+                        
+                        Text("Eingelöst")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundColor(successColor)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 18)
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(24)
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.white)
+        .cornerRadius(30)
+        .shadow(color: Color.black.opacity(0.045), radius: 18, x: 0, y: 10)
+    }
+    
+    private var instructionCard: some View {
+        HStack(alignment: .top, spacing: 13) {
+            RoundedRectangle(cornerRadius: 14)
+                .fill(brandBrown.opacity(0.10))
+                .frame(width: 44, height: 44)
+                .overlay(
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(brandBrown)
+                )
+            
+            VStack(alignment: .leading, spacing: 5) {
+                Text("So funktioniert’s")
+                    .font(.system(size: 16, weight: .bold))
+                
+                Text("Später scannt das Geschäft diesen QR-Code. Aktuell kannst du den Vorgang mit dem Button unten simulieren.")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .lineSpacing(3)
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(Color.white)
+        .cornerRadius(22)
+        .shadow(color: Color.black.opacity(0.035), radius: 12, x: 0, y: 7)
+    }
+    
+    private var redeemButton: some View {
+        Button(action: redeemReward) {
+            HStack(spacing: 9) {
+                Image(systemName: didRedeem ? "checkmark.circle.fill" : "checkmark.seal.fill")
+                
+                Text(didRedeem ? "Gewinn eingelöst" : "Demo: Gewinn einlösen")
+            }
+            .font(.system(size: 16, weight: .bold))
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 17)
+            .background(didRedeem ? successColor : brandBrown)
+            .cornerRadius(18)
+            .shadow(color: (didRedeem ? successColor : brandBrown).opacity(0.20), radius: 14, x: 0, y: 8)
+        }
+        .buttonStyle(.plain)
+        .disabled(didRedeem)
+        .opacity(didRedeem ? 0.85 : 1.0)
+    }
+    
+    private func redeemReward() {
+        guard !didRedeem else { return }
+        
+        withAnimation(.spring()) {
+            didRedeem = true
+            shop.currentStamps = 0
+        }
+        
+        showRedeemedAlert = true
     }
 }
 

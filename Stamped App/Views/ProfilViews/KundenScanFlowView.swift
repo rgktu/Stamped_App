@@ -6,7 +6,7 @@ struct KundenScanFlowView: View {
     @EnvironmentObject var businessStore: BusinessStore
     
     @State private var activeStep: ScanStep = .scanner
-    @State private var scannedCustomerCode = "928374"
+    @State private var scannedCustomerCode = ""
     
     enum ScanStep {
         case scanner
@@ -16,32 +16,174 @@ struct KundenScanFlowView: View {
     
     var body: some View {
         ZStack {
-            switch activeStep {
-            case .scanner:
-                ScannerMainView(
-                    activeStep: $activeStep,
-                    scannedCustomerCode: $scannedCustomerCode
-                )
-                
-            case .manualInput:
-                ManualIDInputView(
-                    activeStep: $activeStep,
-                    customerID: $scannedCustomerCode
-                )
-                
-            case .result:
-                ScanResultView(
-                    activeStep: $activeStep,
-                    customerCode: scannedCustomerCode
-                )
-                .environmentObject(businessStore)
+            if businessStore.activeStampCard == nil {
+                ScannerNoActiveStampCardView()
+            } else {
+                switch activeStep {
+                case .scanner:
+                    ScannerMainView(
+                        activeStep: $activeStep,
+                        scannedCustomerCode: $scannedCustomerCode
+                    )
+                    
+                case .manualInput:
+                    ManualIDInputView(
+                        activeStep: $activeStep,
+                        customerID: $scannedCustomerCode
+                    )
+                    
+                case .result:
+                    ScanResultView(
+                        activeStep: $activeStep,
+                        customerCode: scannedCustomerCode
+                    )
+                    .environmentObject(businessStore)
+                }
             }
         }
         .onAppear {
-            businessStore.ensureDemoScanData()
+            businessStore.ensureDemoCustomerOnly()
         }
         .transition(.opacity)
         .animation(.default, value: activeStep)
+    }
+}
+
+// MARK: - No Active Stamp Card State
+
+struct ScannerNoActiveStampCardView: View {
+    @Environment(\.dismiss) private var dismiss
+    
+    private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            
+            Spacer()
+            
+            VStack(spacing: 22) {
+                ZStack {
+                    Circle()
+                        .fill(activeColor.opacity(0.12))
+                        .frame(width: 112, height: 112)
+                    
+                    Image(systemName: "ticket.badge.plus")
+                        .font(.system(size: 52, weight: .semibold))
+                        .foregroundColor(activeColor)
+                }
+                
+                VStack(spacing: 10) {
+                    Text("Keine aktive Stempelkarte")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .multilineTextAlignment(.center)
+                    
+                    Text("Du kannst Kunden erst scannen und Stempel vergeben, wenn du mindestens eine aktive Stempelkarte erstellt hast.")
+                        .font(.system(size: 15))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(4)
+                        .padding(.horizontal, 30)
+                }
+                
+                VStack(alignment: .leading, spacing: 12) {
+                    ScannerRequirementRow(
+                        icon: "storefront.fill",
+                        title: "Geschäft ist angelegt",
+                        text: "Dein Geschäft wurde gespeichert."
+                    )
+                    
+                    ScannerRequirementRow(
+                        icon: "ticket.fill",
+                        title: "Stempelkarte fehlt",
+                        text: "Erstelle im Dashboard zuerst deine eigene Stempelkarte."
+                    )
+                    
+                    ScannerRequirementRow(
+                        icon: "qrcode.viewfinder",
+                        title: "Scanner danach bereit",
+                        text: "Sobald eine aktive Karte existiert, kannst du Kunden scannen."
+                    )
+                }
+                .padding(18)
+                .background(Color.white)
+                .cornerRadius(22)
+                .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 6)
+                .padding(.horizontal, 24)
+                
+                Button(action: {
+                    dismiss()
+                }) {
+                    Text("Zurück zum Dashboard")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 17)
+                        .background(activeColor)
+                        .cornerRadius(16)
+                }
+                .padding(.horizontal, 24)
+            }
+            
+            Spacer()
+            Spacer()
+        }
+        .background(Color(.systemGray6).opacity(0.55))
+    }
+    
+    private var header: some View {
+        HStack {
+            Button(action: { dismiss() }) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.black)
+            }
+            
+            Spacer()
+            
+            Text("Scanner")
+                .font(.system(size: 20, weight: .bold))
+            
+            Spacer()
+            
+            Color.clear.frame(width: 22, height: 22)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 18)
+        .padding(.bottom, 16)
+    }
+}
+
+struct ScannerRequirementRow: View {
+    let icon: String
+    let title: String
+    let text: String
+    
+    private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(activeColor.opacity(0.10))
+                .frame(width: 42, height: 42)
+                .overlay(
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(activeColor)
+                )
+            
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                
+                Text(text)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .lineSpacing(2)
+            }
+            
+            Spacer()
+        }
     }
 }
 
@@ -63,31 +205,12 @@ struct ScannerMainView: View {
             
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
-                    VStack(spacing: 8) {
-                        Text("Kundenidentifikation")
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                        
-                        Text("Kunden-QR scannen")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                        
-                        Text("Positioniere den QR-Code des Kunden im Rahmen. Der Scan startet automatisch.")
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(3)
-                            .padding(.horizontal, 30)
-                    }
-                    .padding(.top, 16)
+                    titleSection
                     
                     scannerBox
                     
                     if let cameraError {
-                        Text(cameraError)
-                            .font(.system(size: 13))
-                            .foregroundColor(.red)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 24)
+                        errorBox(cameraError)
                     }
                     
                     Button {
@@ -105,6 +228,7 @@ struct ScannerMainView: View {
                     .padding(.horizontal, 24)
                     
                     Button {
+                        scannedCustomerCode = ""
                         activeStep = .manualInput
                     } label: {
                         HStack {
@@ -155,6 +279,25 @@ struct ScannerMainView: View {
         .padding(.bottom, 16)
     }
     
+    private var titleSection: some View {
+        VStack(spacing: 8) {
+            Text("Kundenidentifikation")
+                .font(.caption)
+                .foregroundColor(.gray)
+            
+            Text("Kunden-QR scannen")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+            
+            Text("Positioniere den QR-Code des Kunden im Rahmen. Der Scan startet automatisch.")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .padding(.horizontal, 30)
+        }
+        .padding(.top, 16)
+    }
+    
     private var scannerBox: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 30)
@@ -164,7 +307,8 @@ struct ScannerMainView: View {
                     QRCodeCameraScannerView(
                         onCodeScanned: { rawCode in
                             DispatchQueue.main.async {
-                                scannedCustomerCode = rawCode
+                                let normalizedCode = CustomerCodeParser.extractCustomerCode(from: rawCode)
+                                scannedCustomerCode = normalizedCode
                                 activeStep = .result
                             }
                         },
@@ -177,7 +321,7 @@ struct ScannerMainView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 30))
                 )
             
-            QRCornerFrame()
+            ScannerCornerFrame()
                 .stroke(activeColor, lineWidth: 4)
                 .frame(width: 240, height: 240)
             
@@ -196,6 +340,24 @@ struct ScannerMainView: View {
         }
         .padding(.horizontal, 24)
     }
+    
+    private func errorBox(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "camera.fill")
+                .foregroundColor(.red)
+            
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundColor(.red)
+                .fixedSize(horizontal: false, vertical: true)
+            
+            Spacer()
+        }
+        .padding(14)
+        .background(Color.red.opacity(0.08))
+        .cornerRadius(14)
+        .padding(.horizontal, 24)
+    }
 }
 
 // MARK: - Manuelle Eingabe
@@ -206,8 +368,12 @@ struct ManualIDInputView: View {
     
     private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     
+    private var cleanCustomerID: String {
+        customerID.filter { $0.isNumber }
+    }
+    
     private var canContinue: Bool {
-        customerID.filter { $0.isNumber }.count >= 6
+        cleanCustomerID.count >= 6
     }
     
     var body: some View {
@@ -233,6 +399,7 @@ struct ManualIDInputView: View {
             Spacer()
             
             Button {
+                customerID = cleanCustomerID
                 activeStep = .result
             } label: {
                 HStack {
@@ -286,7 +453,7 @@ struct ManualIDInputView: View {
                         .frame(width: 24, height: 30)
                     
                     Rectangle()
-                        .fill(index < customerID.count ? activeColor : Color.gray.opacity(0.25))
+                        .fill(index < cleanCustomerID.count ? activeColor : Color.gray.opacity(0.25))
                         .frame(width: 28, height: 3)
                         .cornerRadius(2)
                 }
@@ -324,7 +491,7 @@ struct ManualIDInputView: View {
     
     private func digitButton(_ digit: String) -> some View {
         Button {
-            if customerID.count < 8 {
+            if cleanCustomerID.count < 8 {
                 customerID.append(digit)
             }
         } label: {
@@ -339,7 +506,7 @@ struct ManualIDInputView: View {
     }
     
     private func character(at index: Int) -> String {
-        let digits = Array(customerID)
+        let digits = Array(cleanCustomerID)
         return index < digits.count ? String(digits[index]) : ""
     }
 }
@@ -354,30 +521,39 @@ struct ScanResultView: View {
     
     @State private var showStampSuccess = false
     @State private var showRewardSuccess = false
+    @State private var showNotEnoughRewardAlert = false
+    @State private var showNoCardAlert = false
     
     private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     
+    private var normalizedCustomerCode: String {
+        CustomerCodeParser.extractCustomerCode(from: customerCode)
+    }
+    
     private var customer: BusinessCustomer? {
-        businessStore.findCustomerForDemoScan(code: customerCode)
+        businessStore.findCustomerForScan(code: normalizedCustomerCode)
     }
     
     private var activeCard: StampCard? {
-        businessStore.stampCards.first { $0.isActive && !$0.isDraft }
+        businessStore.activeStampCard
     }
     
     private var requiredStamps: Int {
-        activeCard?.requiredStamps ?? 10
+        activeCard?.requiredStamps ?? 0
     }
     
     private var progressStamps: Int {
         guard let customer else { return 0 }
-        let rest = customer.stampsCollected % requiredStamps
-        return customer.stampsCollected > 0 && rest == 0 ? requiredStamps : rest
+        return businessStore.customerProgressStamps(customer)
+    }
+    
+    private var availableRewards: Int {
+        guard let customer else { return 0 }
+        return businessStore.availableRewards(for: customer.id)
     }
     
     private var canRedeemReward: Bool {
-        guard let customer else { return false }
-        return customer.stampsCollected >= requiredStamps
+        availableRewards > 0
     }
     
     var body: some View {
@@ -387,7 +563,9 @@ struct ScanResultView: View {
                     .font(.system(size: 22, weight: .bold))
                     .frame(maxWidth: .infinity)
                 
-                if let customer {
+                if activeCard == nil {
+                    noActiveStampCardState
+                } else if let customer {
                     customerCard(customer)
                     stampCard
                     actionButtons(customer)
@@ -409,10 +587,50 @@ struct ScanResultView: View {
         .background(Color(.systemGray6).opacity(0.55))
         .alert("Stempel hinzugefügt", isPresented: $showStampSuccess) {
             Button("OK", role: .cancel) { }
+        } message: {
+            Text("Der Stempel wurde dem Kundenkonto gutgeschrieben.")
         }
         .alert("Belohnung eingelöst", isPresented: $showRewardSuccess) {
             Button("OK", role: .cancel) { }
+        } message: {
+            Text("Die Belohnung wurde erfolgreich eingelöst.")
         }
+        .alert("Keine Belohnung verfügbar", isPresented: $showNotEnoughRewardAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Dieser Kunde hat aktuell noch keine einlösbare Belohnung.")
+        }
+        .alert("Keine aktive Stempelkarte", isPresented: $showNoCardAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Erstelle zuerst im Dashboard eine Stempelkarte.")
+        }
+    }
+    
+    private var noActiveStampCardState: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "ticket.badge.plus")
+                .font(.system(size: 58, weight: .semibold))
+                .foregroundColor(activeColor.opacity(0.55))
+            
+            Text("Keine aktive Stempelkarte")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+            
+            Text("Erstelle zuerst im Dashboard eine Stempelkarte. Erst danach kannst du Kunden Stempel geben oder Belohnungen einlösen.")
+                .font(.system(size: 15))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+            
+            Button("Zurück zum Scanner") {
+                activeStep = .scanner
+            }
+            .font(.system(size: 16, weight: .bold))
+            .foregroundColor(activeColor)
+        }
+        .padding(24)
+        .background(Color.white)
+        .cornerRadius(24)
     }
     
     private func customerCard(_ customer: BusinessCustomer) -> some View {
@@ -429,11 +647,11 @@ struct ScanResultView: View {
             Text(customer.name)
                 .font(.system(size: 24, weight: .bold, design: .rounded))
             
-            Text(customer.email)
+            Text(customer.email.isEmpty ? "Keine E-Mail hinterlegt" : customer.email)
                 .font(.caption)
                 .foregroundColor(.gray)
             
-            Text("Kunden-ID: 928374")
+            Text("Kunden-ID: \(displayCustomerCode(customer))")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundColor(activeColor)
         }
@@ -445,8 +663,28 @@ struct ScanResultView: View {
     
     private var stampCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(activeCard?.title ?? "Demo-Stempelkarte")
-                .font(.system(size: 20, weight: .bold))
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(activeCard?.title ?? "Aktive Stempelkarte")
+                        .font(.system(size: 20, weight: .bold))
+                    
+                    Text(activeCard?.rewardText ?? "Belohnung")
+                        .font(.system(size: 13))
+                        .foregroundColor(.gray)
+                }
+                
+                Spacer()
+                
+                if availableRewards > 0 {
+                    Text("\(availableRewards)x bereit")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(activeColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(activeColor.opacity(0.10))
+                        .cornerRadius(14)
+                }
+            }
             
             Text("\(progressStamps) von \(requiredStamps) Stempel")
                 .font(.system(size: 14, weight: .semibold))
@@ -459,7 +697,13 @@ struct ScanResultView: View {
                         .frame(width: 42, height: 42)
                         .overlay(
                             Circle()
-                                .stroke(Color.gray.opacity(0.25), style: StrokeStyle(lineWidth: 1.2, dash: index < progressStamps ? [] : [3, 3]))
+                                .stroke(
+                                    Color.gray.opacity(0.25),
+                                    style: StrokeStyle(
+                                        lineWidth: 1.2,
+                                        dash: index < progressStamps ? [] : [3, 3]
+                                    )
+                                )
                         )
                         .overlay(
                             Image(systemName: index == requiredStamps - 1 ? "gift.fill" : (activeCard?.stampShape.systemImage ?? "seal"))
@@ -478,8 +722,19 @@ struct ScanResultView: View {
     private func actionButtons(_ customer: BusinessCustomer) -> some View {
         VStack(spacing: 12) {
             Button {
-                businessStore.addDemoStamp(to: customer.id)
-                showStampSuccess = true
+                guard activeCard != nil else {
+                    showNoCardAlert = true
+                    return
+                }
+                
+                let didAdd = businessStore.addStampToCustomer(customerId: customer.id)
+                
+                if didAdd {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showStampSuccess = true
+                } else {
+                    showNoCardAlert = true
+                }
             } label: {
                 HStack {
                     Image(systemName: "plus.circle.fill")
@@ -489,8 +744,18 @@ struct ScanResultView: View {
             .buttonStyle(LargeBrandButtonStyle())
             
             Button {
-                if businessStore.redeemDemoReward(for: customer.id) {
+                guard activeCard != nil else {
+                    showNoCardAlert = true
+                    return
+                }
+                
+                let didRedeem = businessStore.redeemRewardForCustomer(customerId: customer.id)
+                
+                if didRedeem {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                     showRewardSuccess = true
+                } else {
+                    showNotEnoughRewardAlert = true
                 }
             } label: {
                 HStack {
@@ -517,10 +782,18 @@ struct ScanResultView: View {
             Text("Kunde nicht gefunden")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
             
-            Text("Nutze für den Demo-Test die ID 928374.")
+            Text("Die gescannte oder eingegebene ID wurde nicht in deiner lokalen Kundenliste gefunden.")
                 .font(.system(size: 15))
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
+            
+            Text("Gescannte ID: \(normalizedCustomerCode.isEmpty ? "-" : normalizedCustomerCode)")
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundColor(activeColor)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(activeColor.opacity(0.08))
+                .cornerRadius(12)
             
             Button("Demo-ID verwenden") {
                 activeStep = .manualInput
@@ -531,6 +804,16 @@ struct ScanResultView: View {
         .padding(24)
         .background(Color.white)
         .cornerRadius(24)
+    }
+    
+    private func displayCustomerCode(_ customer: BusinessCustomer) -> String {
+        let code = CustomerCodeParser.extractCustomerCode(from: customer.customerCode ?? "")
+        
+        if code.isEmpty {
+            return "928374"
+        }
+        
+        return code
     }
 }
 
@@ -578,14 +861,21 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             setupScanner()
+            
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 DispatchQueue.main.async {
-                    granted ? self?.setupScanner() : self?.onError?("Kamera-Zugriff wurde abgelehnt.")
+                    if granted {
+                        self?.setupScanner()
+                    } else {
+                        self?.onError?("Kamera-Zugriff wurde abgelehnt.")
+                    }
                 }
             }
+            
         case .denied, .restricted:
             onError?("Kamera-Zugriff ist nicht erlaubt.")
+            
         @unknown default:
             onError?("Kamera konnte nicht gestartet werden.")
         }
@@ -599,11 +889,13 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
         
         do {
             let input = try AVCaptureDeviceInput(device: device)
+            
             if captureSession.canAddInput(input) {
                 captureSession.addInput(input)
             }
             
             let output = AVCaptureMetadataOutput()
+            
             if captureSession.canAddOutput(output) {
                 captureSession.addOutput(output)
                 output.setMetadataObjectsDelegate(self, queue: .main)
@@ -632,7 +924,11 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
         }
     }
     
-    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
+    func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
         guard !didScanCode else { return }
         guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
               let value = object.stringValue else { return }
@@ -644,64 +940,97 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
     }
 }
 
-// MARK: - Helpers
+// MARK: - Parser
+
+enum CustomerCodeParser {
+    static func extractCustomerCode(from rawValue: String) -> String {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let uppercased = trimmed.uppercased()
+        
+        if uppercased.contains("STAMPED-CUSTOMER-") {
+            let parts = uppercased.components(separatedBy: "STAMPED-CUSTOMER-")
+            
+            if let last = parts.last {
+                return last.filter { $0.isNumber }
+            }
+        }
+        
+        if uppercased.contains("DIGITALSTAMPS-CUSTOMER-") {
+            let parts = uppercased.components(separatedBy: "DIGITALSTAMPS-CUSTOMER-")
+            
+            if let last = parts.last {
+                return last.filter { $0.isNumber }
+            }
+        }
+        
+        return trimmed.filter { $0.isNumber }
+    }
+}
+
+// MARK: - Scanner Corner Frame
+
+struct ScannerCornerFrame: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let size: CGFloat = 30
+        
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + size))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + size, y: rect.minY))
+        
+        path.move(to: CGPoint(x: rect.maxX - size, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + size))
+        
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY - size))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + size, y: rect.maxY))
+        
+        path.move(to: CGPoint(x: rect.maxX - size, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - size))
+        
+        return path
+    }
+}
+
+// MARK: - BusinessStore Scan Helpers
 
 extension BusinessStore {
-    func ensureDemoScanData() {
+    func ensureDemoCustomerOnly() {
         if customers.isEmpty {
             addCustomer(
                 name: "Max Mustermann",
                 email: "max.mustermann@example.com",
+                customerCode: "928374",
                 stampsCollected: 0,
                 rewardsRedeemed: 0,
                 lastVisitText: "Gerade eben"
             )
         }
         
-        if stampCards.first(where: { $0.isActive && !$0.isDraft }) == nil {
-            addStampCard(
-                title: "Kaffee-Liebhaber",
-                rewardText: "Gratis Kaffee",
-                stampsPerPurchase: 1,
-                requiredStamps: 10,
-                stampShape: .coffee,
-                cardMaterial: .kraft,
-                isDraft: false
-            )
-        }
-        
         syncStats()
     }
     
-    func findCustomerForDemoScan(code: String) -> BusinessCustomer? {
-        let cleanCode = code.filter { $0.isNumber }
+    func findCustomerForScan(code: String) -> BusinessCustomer? {
+        let cleanCode = CustomerCodeParser.extractCustomerCode(from: code)
+        
+        guard !cleanCode.isEmpty else {
+            return nil
+        }
+        
+        if let matchedCustomer = findCustomer(byCode: cleanCode) {
+            return matchedCustomer
+        }
         
         if cleanCode == "928374" {
             return customers.first
         }
         
-        return nil
-    }
-    
-    func addDemoStamp(to customerId: UUID) {
-        guard let index = customers.firstIndex(where: { $0.id == customerId }) else { return }
-        customers[index].stampsCollected += 1
-        customers[index].lastVisitText = "Gerade eben"
-        stats.stampsToday += 1
-        syncStats()
-    }
-    
-    func redeemDemoReward(for customerId: UUID) -> Bool {
-        guard let index = customers.firstIndex(where: { $0.id == customerId }) else { return false }
-        let required = stampCards.first(where: { $0.isActive && !$0.isDraft })?.requiredStamps ?? 10
-        
-        guard customers[index].stampsCollected >= required else { return false }
-        
-        customers[index].stampsCollected -= required
-        customers[index].rewardsRedeemed += 1
-        customers[index].lastVisitText = "Gerade eben"
-        syncStats()
-        return true
+        return customers.first { customer in
+            let customerCode = CustomerCodeParser.extractCustomerCode(from: customer.customerCode ?? "")
+            return customerCode == cleanCode
+        }
     }
 }
 
@@ -716,7 +1045,11 @@ struct LargeBrandButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .padding()
-            .background(isEnabled ? Color(red: 0.44, green: 0.31, blue: 0.22) : Color.gray.opacity(0.35))
+            .background(
+                isEnabled
+                ? Color(red: 0.44, green: 0.31, blue: 0.22)
+                : Color.gray.opacity(0.35)
+            )
             .cornerRadius(15)
             .padding(.horizontal)
             .opacity(configuration.isPressed ? 0.9 : 1.0)

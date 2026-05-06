@@ -16,6 +16,9 @@ struct BusinessProfile: Codable, Equatable {
     var bic: String = ""
     var description: String = ""
     var coverImageData: Data? = nil
+    
+    // Geschäft ist nach Registrierung erstmal NICHT online.
+    var isPublished: Bool = false
 }
 
 // MARK: - Subscription
@@ -386,6 +389,7 @@ final class BusinessStore: ObservableObject {
         
         ensureCustomerCodes()
         syncStats()
+        ensurePublishStateIsValid()
     }
     
     var storeId: String {
@@ -403,6 +407,59 @@ final class BusinessStore: ObservableObject {
         offers.filter { $0.isActive && !$0.isExpired }
     }
     
+    var hasRequiredBusinessProfileData: Bool {
+        !profile.businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !profile.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !profile.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    
+    var hasActiveStampCard: Bool {
+        activeStampCard != nil
+    }
+    
+    var isBusinessReadyToPublish: Bool {
+        hasRequiredBusinessProfileData && hasActiveStampCard
+    }
+    
+    var publishMissingReason: String {
+        if !hasRequiredBusinessProfileData {
+            return "Bitte hinterlege zuerst Name, Kategorie und Adresse im Geschäftsprofil."
+        }
+        
+        if !hasActiveStampCard {
+            return "Erstelle zuerst eine aktive Stempelkarte, bevor du dein Geschäft veröffentlichen kannst."
+        }
+        
+        return ""
+    }
+    
+    func publishBusiness() {
+        guard isBusinessReadyToPublish else {
+            profile.isPublished = false
+            return
+        }
+        
+        profile.isPublished = true
+    }
+    
+    func unpublishBusiness() {
+        profile.isPublished = false
+    }
+    
+    func toggleBusinessPublished() {
+        if profile.isPublished {
+            unpublishBusiness()
+        } else {
+            publishBusiness()
+        }
+    }
+    
+    func ensurePublishStateIsValid() {
+        if profile.isPublished && !isBusinessReadyToPublish {
+            profile.isPublished = false
+        }
+    }
+    
     // MARK: - Onboarding
     
     func saveFromOnboarding(
@@ -417,15 +474,18 @@ final class BusinessStore: ObservableObject {
         bic: String,
         selectedPlan: SubscriptionPlan
     ) {
-        profile.businessName = businessName
-        profile.category = category
-        profile.address = address
-        profile.legalForm = legalForm
-        profile.vatId = vatId
-        profile.taxNumber = taxNumber
-        profile.accountHolder = accountHolder
-        profile.iban = iban
-        profile.bic = bic
+        profile.businessName = businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.category = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.legalForm = legalForm.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.vatId = vatId.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.taxNumber = taxNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.accountHolder = accountHolder.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.iban = iban.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.bic = bic.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Wichtig: Nach Registrierung bleibt das Geschäft offline.
+        profile.isPublished = false
         
         updateSubscriptionPlan(selectedPlan)
         updatePaymentMethod(
@@ -625,7 +685,11 @@ final class BusinessStore: ObservableObject {
     }
     
     func customerProgressStamps(_ customer: BusinessCustomer) -> Int {
-        let required = activeStampCard?.requiredStamps ?? 10
+        guard let activeStampCard else {
+            return 0
+        }
+        
+        let required = activeStampCard.requiredStamps
         
         guard required > 0 else {
             return 0
@@ -641,11 +705,15 @@ final class BusinessStore: ObservableObject {
     }
     
     func availableRewards(for customerId: UUID) -> Int {
+        guard let activeStampCard else {
+            return 0
+        }
+        
         guard let customer = customer(with: customerId) else {
             return 0
         }
         
-        let required = activeStampCard?.requiredStamps ?? 10
+        let required = activeStampCard.requiredStamps
         
         guard required > 0 else {
             return 0
@@ -657,18 +725,22 @@ final class BusinessStore: ObservableObject {
     
     @discardableResult
     func addStampToCustomer(customerId: UUID) -> Bool {
+        guard let activeStampCard else {
+            return false
+        }
+        
         guard let index = customers.firstIndex(where: { $0.id == customerId }) else {
             return false
         }
         
-        let stampsToAdd = max(1, activeStampCard?.stampsPerPurchase ?? 1)
+        let stampsToAdd = max(1, activeStampCard.stampsPerPurchase)
         
         customers[index].stampsCollected += stampsToAdd
         customers[index].lastVisitText = "Gerade eben"
         
         stats.stampsToday += stampsToAdd
         
-        if let cardIndex = stampCards.firstIndex(where: { $0.isActive && !$0.isDraft }) {
+        if let cardIndex = stampCards.firstIndex(where: { $0.id == activeStampCard.id }) {
             stampCards[cardIndex].activeUsers = customers.filter { $0.stampsCollected > 0 }.count
         }
         
@@ -678,6 +750,10 @@ final class BusinessStore: ObservableObject {
     
     @discardableResult
     func redeemRewardForCustomer(customerId: UUID) -> Bool {
+        guard let activeStampCard else {
+            return false
+        }
+        
         guard availableRewards(for: customerId) > 0 else {
             return false
         }
@@ -689,7 +765,7 @@ final class BusinessStore: ObservableObject {
         customers[customerIndex].rewardsRedeemed += 1
         customers[customerIndex].lastVisitText = "Gerade eben"
         
-        if let cardIndex = stampCards.firstIndex(where: { $0.isActive && !$0.isDraft }) {
+        if let cardIndex = stampCards.firstIndex(where: { $0.id == activeStampCard.id }) {
             stampCards[cardIndex].rewardsRedeemed += 1
         }
         
@@ -767,21 +843,28 @@ final class BusinessStore: ObservableObject {
         )
         
         stampCards.append(card)
+        ensurePublishStateIsValid()
     }
     
     func updateStampCard(_ updatedCard: StampCard) {
         guard let index = stampCards.firstIndex(where: { $0.id == updatedCard.id }) else { return }
+        
         stampCards[index] = updatedCard
+        ensurePublishStateIsValid()
     }
     
     func removeStampCard(_ card: StampCard) {
         stampCards.removeAll { $0.id == card.id }
+        ensurePublishStateIsValid()
     }
     
     func activateStampCard(_ card: StampCard) {
         guard let index = stampCards.firstIndex(where: { $0.id == card.id }) else { return }
+        
         stampCards[index].isActive = true
         stampCards[index].isDraft = false
+        
+        ensurePublishStateIsValid()
     }
     
     // MARK: - Offers

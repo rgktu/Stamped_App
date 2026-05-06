@@ -3,47 +3,79 @@ import SwiftUI
 struct MainContainerView: View {
     @EnvironmentObject var authVM: AuthViewModel
     @EnvironmentObject var businessStore: BusinessStore
+    @EnvironmentObject var shopStore: ShopStore
     
     @AppStorage("selectedMainTab") private var selectedTab = 0
+    @AppStorage("isLoggedIn") private var isLoggedIn = false
     
     @State private var showQR = false
-    @State private var shops = Shop.previewShops
+    @State private var showScanner = false
     
-    @AppStorage("isLoggedIn") private var isLoggedIn = false
+    private var centerButtonIcon: String {
+        if authVM.canScanCustomers {
+            return "qrcode.viewfinder"
+        }
+        
+        return "qrcode"
+    }
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch selectedTab {
-                case 0:
-                    HomeView(shops: $shops)
-                        .environmentObject(authVM)
-                        .environmentObject(businessStore)
-                    
-                case 1:
-                    StampsView(shops: $shops)
-                    
-                case 2:
-                    MitteilungenView(shops: shops)
-                    
-                case 3:
-                    ProfilView()
-                        .environmentObject(authVM)
-                        .environmentObject(businessStore)
-                    
-                default:
-                    HomeView(shops: $shops)
-                        .environmentObject(authVM)
-                        .environmentObject(businessStore)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            currentTabView
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             
-            CustomTabBar(selectedTab: $selectedTab, showQR: $showQR)
+            CustomTabBar(
+                selectedTab: $selectedTab,
+                centerIcon: centerButtonIcon,
+                centerAction: handleCenterButtonTap
+            )
         }
         .edgesIgnoringSafeArea(.bottom)
+        .onAppear {
+            selectedTab = 0
+        }
         .sheet(isPresented: $showQR) {
             QRCodeView()
+        }
+        .fullScreenCover(isPresented: $showScanner) {
+            KundenScanFlowView()
+                .environmentObject(businessStore)
+        }
+    }
+    
+    @ViewBuilder
+    private var currentTabView: some View {
+        switch selectedTab {
+        case 0:
+            HomeView()
+                .environmentObject(authVM)
+                .environmentObject(businessStore)
+                .environmentObject(shopStore)
+            
+        case 1:
+            StampsView(shops: $shopStore.shops)
+            
+        case 2:
+            MitteilungenView(shops: shopStore.shops)
+            
+        case 3:
+            ProfilView()
+                .environmentObject(authVM)
+                .environmentObject(businessStore)
+            
+        default:
+            HomeView()
+                .environmentObject(authVM)
+                .environmentObject(businessStore)
+                .environmentObject(shopStore)
+        }
+    }
+    
+    private func handleCenterButtonTap() {
+        if authVM.canScanCustomers {
+            showScanner = true
+        } else {
+            showQR = true
         }
     }
 }
@@ -52,15 +84,18 @@ struct MainContainerView: View {
 
 struct CustomTabBar: View {
     @Binding var selectedTab: Int
-    @Binding var showQR: Bool
     
-    let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    let centerIcon: String
+    let centerAction: () -> Void
+    
+    private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     
     var body: some View {
         ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
                 TabItem(
                     icon: "safari",
+                    selectedIcon: "safari.fill",
                     label: "Entdecken",
                     isSelected: selectedTab == 0
                 ) {
@@ -69,6 +104,7 @@ struct CustomTabBar: View {
                 
                 TabItem(
                     icon: "ticket",
+                    selectedIcon: "ticket.fill",
                     label: "Stempel",
                     isSelected: selectedTab == 1
                 ) {
@@ -80,6 +116,7 @@ struct CustomTabBar: View {
                 
                 TabItem(
                     icon: "bell",
+                    selectedIcon: "bell.fill",
                     label: "Mitteilungen",
                     isSelected: selectedTab == 2
                 ) {
@@ -88,6 +125,7 @@ struct CustomTabBar: View {
                 
                 TabItem(
                     icon: "person",
+                    selectedIcon: "person.fill",
                     label: "Profil",
                     isSelected: selectedTab == 3
                 ) {
@@ -108,9 +146,7 @@ struct CustomTabBar: View {
             )
             
             VStack {
-                Button(action: {
-                    showQR = true
-                }) {
+                Button(action: centerAction) {
                     ZStack {
                         Circle()
                             .fill(Color.white)
@@ -126,11 +162,12 @@ struct CustomTabBar: View {
                                 y: 5
                             )
                         
-                        Image(systemName: "qrcode.viewfinder")
+                        Image(systemName: centerIcon)
                             .font(.system(size: 26, weight: .medium))
                             .foregroundColor(.white)
                     }
                 }
+                .buttonStyle(.plain)
                 .padding(.bottom, 55)
             }
         }
@@ -141,16 +178,17 @@ struct CustomTabBar: View {
 
 struct TabItem: View {
     let icon: String
+    let selectedIcon: String
     let label: String
     let isSelected: Bool
     let action: () -> Void
     
-    let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: isSelected ? "\(icon).fill" : icon)
+                Image(systemName: isSelected ? selectedIcon : icon)
                     .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
                     .frame(height: 26)
                 

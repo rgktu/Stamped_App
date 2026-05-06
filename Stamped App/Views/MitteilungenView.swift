@@ -6,7 +6,6 @@ struct MitteilungenView: View {
     @State private var notifications: [DigitalNotification] = []
     @State private var selectedFilter: NotificationFilter = .all
     @State private var selectedNotification: DigitalNotification? = nil
-    @State private var didLoad = false
     
     private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
     private let storageKey = "local_app_notifications"
@@ -72,10 +71,13 @@ struct MitteilungenView: View {
             }
             .background(Color(.systemGray6).opacity(0.5))
             .onAppear {
-                guard !didLoad else { return }
-                didLoad = true
                 loadNotifications()
                 syncOfferNotificationsFromFavorites()
+                removeInvalidGeneratedOfferNotifications()
+            }
+            .onChange(of: shops) { _, _ in
+                syncOfferNotificationsFromFavorites()
+                removeInvalidGeneratedOfferNotifications()
             }
             .sheet(item: $selectedNotification) { notification in
                 NotificationDetailSheet(
@@ -281,10 +283,18 @@ struct MitteilungenView: View {
     
     // MARK: - Favorite Offer Sync
     
+    private var validFavoriteOfferShops: [Shop] {
+        shops
+            .filter { !$0.isOwnBusiness || $0.isFavorite }
+            .filter { $0.isFavorite }
+            .filter { !$0.visibleOffers.isEmpty }
+    }
+    
     private func syncOfferNotificationsFromFavorites() {
         var changed = false
         
-        let favoriteShops = shops.filter { $0.isFavorite }
+        let favoriteShops = validFavoriteOfferShops
+        
         let validGeneratedKeys = Set(
             favoriteShops.flatMap { shop in
                 shop.visibleOffers.map { offer in
@@ -309,7 +319,7 @@ struct MitteilungenView: View {
         }
         
         let deletedKeys = loadDeletedGeneratedKeys()
-        let existingKeys = Set(notifications.compactMap { $0.sourceKey })
+        var existingKeys = Set(notifications.compactMap { $0.sourceKey })
         
         var insertOffset: TimeInterval = 0
         
@@ -336,6 +346,7 @@ struct MitteilungenView: View {
                 )
                 
                 notifications.append(notification)
+                existingKeys.insert(sourceKey)
                 insertOffset += 180
                 changed = true
             }
@@ -346,24 +357,46 @@ struct MitteilungenView: View {
         }
     }
     
+    private func removeInvalidGeneratedOfferNotifications() {
+        let validGeneratedKeys = Set(
+            validFavoriteOfferShops.flatMap { shop in
+                shop.visibleOffers.map { offer in
+                    generatedOfferSourceKey(shop: shop, offer: offer)
+                }
+            }
+        )
+        
+        let beforeCount = notifications.count
+        
+        notifications.removeAll { notification in
+            guard let sourceKey = notification.sourceKey,
+                  sourceKey.hasPrefix(generatedOfferPrefix) else {
+                return false
+            }
+            
+            return !validGeneratedKeys.contains(sourceKey)
+        }
+        
+        if notifications.count != beforeCount {
+            saveNotifications()
+        }
+    }
+    
     private func generatedOfferSourceKey(shop: Shop, offer: ShopOffer) -> String {
-        let cleanShop = shop.name
-            .lowercased()
-            .replacingOccurrences(of: " ", with: "_")
-            .replacingOccurrences(of: "ä", with: "ae")
-            .replacingOccurrences(of: "ö", with: "oe")
-            .replacingOccurrences(of: "ü", with: "ue")
-            .replacingOccurrences(of: "ß", with: "ss")
-        
-        let cleanOffer = offer.title
-            .lowercased()
-            .replacingOccurrences(of: " ", with: "_")
-            .replacingOccurrences(of: "ä", with: "ae")
-            .replacingOccurrences(of: "ö", with: "oe")
-            .replacingOccurrences(of: "ü", with: "ue")
-            .replacingOccurrences(of: "ß", with: "ss")
-        
+        let cleanShop = cleanKeyPart(shop.name)
+        let cleanOffer = cleanKeyPart(offer.title)
         return "\(generatedOfferPrefix)\(cleanShop)_\(cleanOffer)"
+    }
+    
+    private func cleanKeyPart(_ value: String) -> String {
+        value
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "_")
+            .replacingOccurrences(of: "ä", with: "ae")
+            .replacingOccurrences(of: "ö", with: "oe")
+            .replacingOccurrences(of: "ü", with: "ue")
+            .replacingOccurrences(of: "ß", with: "ss")
+            .filter { $0.isLetter || $0.isNumber || $0 == "_" }
     }
     
     private func loadDeletedGeneratedKeys() -> Set<String> {
@@ -388,25 +421,17 @@ struct MitteilungenView: View {
     private static var baseNotifications: [DigitalNotification] {
         [
             DigitalNotification(
-                kind: .invitation,
-                title: "Du wurdest in ein Geschäft eingeladen!",
-                message: "Café Central möchte dich als Mitarbeiter hinzufügen. Öffne die Einladung, um sie später anzunehmen oder abzulehnen.",
-                createdAt: Date().addingTimeInterval(-60 * 6),
+                kind: .system,
+                title: "Willkommen bei Stamped",
+                message: "Hier erscheinen später Einladungen, Belohnungen, Angebote deiner Favoriten und wichtige Hinweise.",
+                createdAt: Date().addingTimeInterval(-60 * 10),
                 isRead: false,
-                relatedTitle: "Café Central"
-            ),
-            DigitalNotification(
-                kind: .reward,
-                title: "Belohnung freigeschaltet",
-                message: "Glückwunsch! Du hast genug Stempel für einen gratis Kaffee gesammelt.",
-                createdAt: Date().addingTimeInterval(-60 * 60 * 2),
-                isRead: false,
-                relatedTitle: "Gratis Kaffee"
+                relatedTitle: "Stamped"
             ),
             DigitalNotification(
                 kind: .system,
-                title: "Dein Profil ist fast fertig",
-                message: "Vervollständige dein Profil, damit Angebote und Empfehlungen besser zu dir passen.",
+                title: "Dein Profil ist vorbereitet",
+                message: "Vervollständige dein Profil, damit Angebote und Empfehlungen später besser zu dir passen.",
                 createdAt: Date().addingTimeInterval(-60 * 60 * 24),
                 isRead: true,
                 relatedTitle: "Profil"
