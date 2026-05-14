@@ -6,6 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		29E34B172FAE178400ACAD4D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B162FAE178400ACAD4D /* FirebaseAuth */; };
+		29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B182FAE178400ACAD4D /* FirebaseCore */; };
+		29E34B1B2FAE178400ACAD4D /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */; };
+		29E34B1D2FAE178400ACAD4D /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B1C2FAE178400ACAD4D /* FirebaseStorage */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		436C7D682F1BD9530071FF64 /* Stamped_App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stamped_App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -16,21 +23,6 @@
 			path = Stamped_App;
 			sourceTree = "<group>";
 		};
-		62B82D972FA26A7C0047B806 /* Components */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Components;
-			sourceTree = "<group>";
-		};
-		62B82D992FA26A8E0047B806 /* Views */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Views;
-			sourceTree = "<group>";
-		};
-		62B82D9B2FA26A9D0047B806 /* Logic */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Logic;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -38,6 +30,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */,
+				29E34B1D2FAE178400ACAD4D /* FirebaseStorage in Frameworks */,
+				29E34B172FAE178400ACAD4D /* FirebaseAuth in Frameworks */,
+				29E34B1B2FAE178400ACAD4D /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -48,9 +44,6 @@
 			isa = PBXGroup;
 			children = (
 				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
-				62B82D972FA26A7C0047B806 /* Components */,
-				62B82D992FA26A8E0047B806 /* Views */,
-				62B82D9B2FA26A9D0047B806 /* Logic */,
 				436C7D692F1BD9530071FF64 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -80,12 +73,13 @@
 			);
 			fileSystemSynchronizedGroups = (
 				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
-				62B82D972FA26A7C0047B806 /* Components */,
-				62B82D992FA26A8E0047B806 /* Views */,
-				62B82D9B2FA26A9D0047B806 /* Logic */,
 			);
 			name = Stamped_App;
 			packageProductDependencies = (
+				29E34B162FAE178400ACAD4D /* FirebaseAuth */,
+				29E34B182FAE178400ACAD4D /* FirebaseCore */,
+				29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */,
+				29E34B1C2FAE178400ACAD4D /* FirebaseStorage */,
 			);
 			productName = "DigitalStamps App";
 			productReference = 436C7D682F1BD9530071FF64 /* Stamped_App.app */;
@@ -115,6 +109,9 @@
 			);
 			mainGroup = 436C7D5F2F1BD9530071FF64;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 436C7D692F1BD9530071FF64 /* Products */;
 			projectDirPath = "";
@@ -353,6 +350,40 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.13.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		29E34B162FAE178400ACAD4D /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		29E34B182FAE178400ACAD4D /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+		29E34B1C2FAE178400ACAD4D /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 436C7D602F1BD9530071FF64 /* Project object */;
 }
