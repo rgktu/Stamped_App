@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		296105D62FB8B8C400B212CC /* FirebaseAI in Frameworks */ = {isa = PBXBuildFile; productRef = 296105D52FB8B8C400B212CC /* FirebaseAI */; };
 		29E34B172FAE178400ACAD4D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B162FAE178400ACAD4D /* FirebaseAuth */; };
 		29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B182FAE178400ACAD4D /* FirebaseCore */; };
 		29E34B1B2FAE178400ACAD4D /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */; };
@@ -30,6 +31,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				296105D62FB8B8C400B212CC /* FirebaseAI in Frameworks */,
 				29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */,
 				29E34B1D2FAE178400ACAD4D /* FirebaseStorage in Frameworks */,
 				29E34B172FAE178400ACAD4D /* FirebaseAuth in Frameworks */,
@@ -40,10 +42,18 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		296105D42FB8B8C400B212CC /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		436C7D5F2F1BD9530071FF64 = {
 			isa = PBXGroup;
 			children = (
 				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
+				296105D42FB8B8C400B212CC /* Frameworks */,
 				436C7D692F1BD9530071FF64 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -80,6 +90,7 @@
 				29E34B182FAE178400ACAD4D /* FirebaseCore */,
 				29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */,
 				29E34B1C2FAE178400ACAD4D /* FirebaseStorage */,
+				296105D52FB8B8C400B212CC /* FirebaseAI */,
 			);
 			productName = "DigitalStamps App";
 			productReference = 436C7D682F1BD9530071FF64 /* Stamped_App.app */;
@@ -363,6 +374,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		296105D52FB8B8C400B212CC /* FirebaseAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAI;
+		};
 		29E34B162FAE178400ACAD4D /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

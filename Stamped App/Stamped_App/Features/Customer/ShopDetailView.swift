@@ -64,6 +64,12 @@ struct ShopDetailView: View {
         return "Adresse noch nicht hinterlegt"
     }
     
+    
+    private var displayDescription: String {
+        shop.description.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    
     private var canShowRewardQR: Bool {
         effectiveAvailableRewards > 0 &&
         !(shop.businessId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
@@ -82,6 +88,10 @@ struct ShopDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     imageCard
+                    
+                    if !displayDescription.isEmpty {
+                        descriptionBox
+                    }
                     
                     if let progressError {
                         errorBox(progressError)
@@ -264,6 +274,40 @@ struct ShopDetailView: View {
             }
             .padding(20)
         }
+        .padding(.horizontal)
+    }
+    
+    
+    
+    private var descriptionBox: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(brownColor.opacity(0.12))
+                        .frame(width: 38, height: 38)
+                    
+                    Image(systemName: "text.alignleft")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(brownColor)
+                }
+                
+                Text("Über dieses Geschäft")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.primary)
+                
+                Spacer()
+            }
+            
+            Text(displayDescription)
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .background(Color(.systemGray6).opacity(0.55))
+        .cornerRadius(20)
         .padding(.horizontal)
     }
     

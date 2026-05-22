@@ -24,7 +24,6 @@ final class BusinessLiveSyncService {
         listener = db.collection("businesses")
             .document(cleanBusinessId)
             .addSnapshotListener { snapshot, error in
-                
                 if let error {
                     onError(error.localizedDescription)
                     return
@@ -95,6 +94,36 @@ final class BusinessLiveSyncService {
         db.collection("businesses")
             .document(cleanBusinessId)
             .setData(data, merge: true) { error in
+                if let error {
+                    completion(.failure(error))
+                } else {
+                    completion(.success(()))
+                }
+            }
+    }
+    
+    func updateBusinessPublished(
+        businessId: String?,
+        isPublished: Bool,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        let cleanBusinessId = businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        
+        guard !cleanBusinessId.isEmpty else {
+            completion(.failure(BusinessLiveSyncServiceError.missingBusinessId))
+            return
+        }
+        
+        db.collection("businesses")
+            .document(cleanBusinessId)
+            .setData(
+                [
+                    "isPublished": isPublished,
+                    "updatedAt": FieldValue.serverTimestamp()
+                ],
+                merge: true
+            ) { error in
                 if let error {
                     completion(.failure(error))
                 } else {

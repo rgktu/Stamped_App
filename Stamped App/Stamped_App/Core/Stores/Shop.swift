@@ -19,6 +19,7 @@ struct Shop: Identifiable, Hashable {
     var isFavorite: Bool
     var isNew: Bool
     var isOwnBusiness: Bool = false
+    var description: String = ""
     
     var coverImageData: Data? = nil
     var coverImageURL: String? = nil

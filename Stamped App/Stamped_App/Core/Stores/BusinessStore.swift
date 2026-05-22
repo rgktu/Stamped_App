@@ -9,6 +9,7 @@ enum BusinessVerificationStatus: String, Codable, Equatable {
     case pending
     case approved
     case rejected
+    case suspended
 }
 
 enum BusinessSubscriptionStatus: String, Codable, Equatable {
@@ -312,8 +313,6 @@ struct StampCard: Identifiable, Codable, Equatable {
     }
 }
 
-
-
 enum StampShape: String, Codable, CaseIterable, Identifiable {
     case coffee = "Coffee"
     case star = "Star"
@@ -569,6 +568,8 @@ final class BusinessStore: ObservableObject {
             return "Geschäft verifiziert"
         case .rejected:
             return "Verifizierung abgelehnt"
+        case .suspended:
+            return "Geschäft gesperrt"
         }
     }
     
@@ -592,6 +593,8 @@ final class BusinessStore: ObservableObject {
             return "Dein Geschäft wurde verifiziert. Du kannst die Geschäftsfunktionen nutzen."
         case .rejected:
             return "Deine Verifizierung wurde abgelehnt. Bitte prüfe deine Angaben."
+        case .suspended:
+            return "Dein Geschäft wurde gesperrt. Bitte kontaktiere den Support."
         }
     }
     
@@ -616,19 +619,9 @@ final class BusinessStore: ObservableObject {
         }
     }
     
-    
-    
-    
-    
-
-    
-
     var shouldBeVisibleToCustomers: Bool {
         profile.isPublished && canPublishFromApp
     }
-    
-    
-    
     
     // MARK: - General
     
@@ -710,13 +703,6 @@ final class BusinessStore: ObservableObject {
     }
     
     func ensurePublishStateIsValid() {
-        // Wichtig:
-        // Diese Funktion darf ein bereits online geschaltetes Geschäft NICHT lokal offline setzen,
-        // nur weil Stempelkarten/Kunden nach App-Neuinstallation noch nicht fertig aus Firestore geladen sind.
-        //
-        // Firestore ist die Wahrheit für isPublished.
-        // Offline setzen passiert nur aktiv über updateBusinessPublished(...) oder Admin-/Backend-Status.
-        
         if !canUseBusinessFeatures {
             profile.isPublished = false
         }
@@ -1302,7 +1288,6 @@ final class BusinessStore: ObservableObject {
         managedStampCard != nil
     }
 
-
     func addStampCard(
         title: String,
         rewardText: String,
@@ -1373,20 +1358,12 @@ final class BusinessStore: ObservableObject {
         }
     }
     
-    
-    
     func updateStampCard(_ updatedCard: StampCard) {
         var finalCard = updatedCard
         finalCard.isActive = true
         finalCard.isDraft = false
         
-        if let index = stampCards.firstIndex(where: { $0.id == finalCard.id }) {
-            stampCards[index] = finalCard
-            stampCards = [finalCard]
-        } else {
-            stampCards = [finalCard]
-        }
-        
+        stampCards = [finalCard]
         ensurePublishStateIsValid()
         
         contentService.saveSingleStampCard(
@@ -1437,7 +1414,8 @@ final class BusinessStore: ObservableObject {
             )
         }
     }
-
+    
+    // MARK: - Offers
     
     func addOffer(
         title: String,

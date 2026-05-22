@@ -185,20 +185,48 @@ final class ShopStore: ObservableObject {
             return nil
         }
         
-        let name = (businessData["businessName"] as? String ?? progressData?["businessName"] as? String ?? "")
+        let name = firstValidString(
+            from: businessData,
+            keys: [
+                "businessName",
+                "name"
+            ]
+        ) ?? (progressData?["businessName"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         
         guard !name.isEmpty else {
             return nil
         }
         
-        let category = (businessData["category"] as? String ?? progressData?["category"] as? String ?? "Geschäft")
+        let categoryValue = firstValidString(
+            from: businessData,
+            keys: [
+                "category",
+                "businessCategory"
+            ]
+        ) ?? (progressData?["category"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         
-        let cleanCategory = category.isEmpty ? "Geschäft" : category
+        let cleanCategory = categoryValue.isEmpty ? "Geschäft" : categoryValue
         
-        let address = (businessData["address"] as? String ?? progressData?["address"] as? String ?? "")
+        let address = firstValidString(
+            from: businessData,
+            keys: [
+                "address",
+                "businessAddress"
+            ]
+        ) ?? (progressData?["address"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        let description = firstValidString(
+            from: businessData,
+            keys: [
+                "description",
+                "businessDescription",
+                "about",
+                "aboutText"
+            ]
+        ) ?? ""
         
         let rewardText = (activeCardData["rewardText"] as? String ?? progressData?["rewardText"] as? String ?? "Belohnung sammeln")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -223,7 +251,6 @@ final class ShopStore: ObservableObject {
         )
         
         let shopId = stableUUID(from: businessId)
-        
         let stampShape = StampShape(rawValue: activeCardData["stampShape"] as? String ?? "") ?? .coffee
         
         return Shop(
@@ -241,6 +268,7 @@ final class ShopStore: ObservableObject {
             isFavorite: favoriteIDs.contains(shopId),
             isNew: true,
             isOwnBusiness: false,
+            description: description,
             coverImageData: nil,
             coverImageURL: coverImageURL,
             address: address,
@@ -290,6 +318,11 @@ final class ShopStore: ObservableObject {
                 merged.rewardDescription = progressShop.rewardDescription
                 merged.address = progressShop.address
                 merged.availableRewards = progressShop.availableRewards
+                
+                if merged.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    merged.description = progressShop.description
+                }
+                
                 mergedById[progressShop.id] = merged
             } else {
                 mergedById[progressShop.id] = progressShop

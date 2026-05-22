@@ -41,6 +41,9 @@ extension BusinessStore {
             }
             
             return .approved
+
+        case .suspended:
+            return .suspended
         }
     }
     

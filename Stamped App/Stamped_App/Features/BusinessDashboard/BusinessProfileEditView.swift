@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseAILogic
 import PhotosUI
 import UIKit
 import FirebaseFirestore
@@ -26,8 +27,13 @@ struct BusinessProfileEditView: View {
     @State private var isSaving = false
     @State private var errorMessage: String? = nil
     
+    @State private var isGeneratingDescription = false
+    @State private var aiDescriptionSuggestion = ""
+    @State private var showAISuggestionSheet = false
+    
     private let imageUploadService = FirebaseImageUploadService()
     private let liveSyncService = BusinessLiveSyncService()
+    private let descriptionAIService = BusinessDescriptionAIService()
     
     private let categories = [
         "Restaurant",
@@ -53,7 +59,7 @@ struct BusinessProfileEditView: View {
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
     private var canSave: Bool {
-        !businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
+        !businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving && !isGeneratingDescription
     }
     
     var body: some View {
@@ -111,6 +117,9 @@ struct BusinessProfileEditView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text("Bitte gib mindestens den Namen deines Geschäfts ein.")
+        }
+        .sheet(isPresented: $showAISuggestionSheet) {
+            aiSuggestionSheet
         }
     }
     
@@ -230,7 +239,7 @@ struct BusinessProfileEditView: View {
                         )
                         .shadow(color: brandBrown.opacity(0.25), radius: 10, x: 0, y: 5)
                 }
-                .disabled(isSaving)
+                .disabled(isSaving || isGeneratingDescription)
                 .padding(14)
             }
             
@@ -249,7 +258,7 @@ struct BusinessProfileEditView: View {
                     }
                     .font(.system(size: 14, weight: .semibold))
                 }
-                .disabled(isSaving)
+                .disabled(isSaving || isGeneratingDescription)
             }
         }
     }
@@ -372,6 +381,36 @@ struct BusinessProfileEditView: View {
                 text: $description,
                 height: 130
             )
+            Button(action: generateDescriptionWithAI) {
+                HStack(spacing: 10) {
+                    if isGeneratingDescription {
+                        ProgressView()
+                            .tint(brandBrown)
+                    } else {
+                        Image(systemName: "sparkles")
+                    }
+                    
+                    Text(isGeneratingDescription ? "KI schreibt..." : "Beschreibung mit KI erstellen")
+                    
+                    Spacer()
+                }
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(brandBrown)
+                .padding(14)
+                .background(brandBrown.opacity(0.08))
+                .cornerRadius(14)
+            }
+            .disabled(isGeneratingDescription)
+            
+            
+            .disabled(
+                isGeneratingDescription ||
+                isSaving ||
+                businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+            .opacity(
+                businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1.0
+            )
         }
         .businessEditCardStyle()
     }
@@ -460,6 +499,69 @@ struct BusinessProfileEditView: View {
         return cleanCategory
     }
     
+    private var aiSuggestionSheet: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "sparkles")
+                            .foregroundColor(brandBrown)
+                        
+                        Text("KI-Vorschlag")
+                            .font(.system(size: 22, weight: .bold))
+                    }
+                    
+                    Text("Prüfe den Text kurz. Wenn er passt, kannst du ihn als Beschreibung übernehmen.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .lineSpacing(3)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                
+                ScrollView {
+                    Text(aiDescriptionSuggestion)
+                        .font(.system(size: 16))
+                        .foregroundColor(.primary)
+                        .lineSpacing(5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(18)
+                        .background(Color(.systemGray6).opacity(0.75))
+                        .cornerRadius(18)
+                }
+                
+                Spacer()
+                
+                Button {
+                    description = aiDescriptionSuggestion
+                    showAISuggestionSheet = false
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text("Beschreibung übernehmen")
+                    }
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 17)
+                    .background(brandBrown)
+                    .cornerRadius(16)
+                }
+                
+                Button {
+                    showAISuggestionSheet = false
+                } label: {
+                    Text("Abbrechen")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(22)
+            .background(Color.white)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+    
     private func loadCurrentProfile() {
         businessName = businessStore.profile.businessName
         category = businessStore.profile.category
@@ -471,6 +573,45 @@ struct BusinessProfileEditView: View {
         coverImageData = businessStore.profile.coverImageData
         coverImageURL = businessStore.profile.coverImageURL
         didRemoveCoverImage = false
+    }
+    
+    private func generateDescriptionWithAI() {
+        print("KI BUTTON GEDRÜCKT")
+        
+        let cleanName = businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        guard !cleanName.isEmpty else {
+            errorMessage = "Bitte gib zuerst den Namen deines Geschäfts ein."
+            return
+        }
+        
+        isGeneratingDescription = true
+        errorMessage = nil
+        
+        Task {
+            do {
+                let suggestion = try await descriptionAIService.generateBusinessDescription(
+                    businessName: cleanName,
+                    category: cleanCategory,
+                    address: cleanAddress,
+                    currentDescription: description
+                )
+
+                await MainActor.run {
+                    isGeneratingDescription = false
+                    aiDescriptionSuggestion = suggestion
+                    showAISuggestionSheet = true
+                }
+            } catch {
+                await MainActor.run {
+                    isGeneratingDescription = false
+                    errorMessage = "KI-Beschreibung konnte nicht erstellt werden: \(error.localizedDescription)"
+                    print("KI FEHLER:", error.localizedDescription)
+                }
+            }
+        }
     }
     
     private func saveProfile() {
