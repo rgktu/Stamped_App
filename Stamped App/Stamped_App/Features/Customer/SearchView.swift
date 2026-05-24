@@ -9,6 +9,7 @@ struct SearchView: View {
     @Binding var isSearching: Bool
     
     @State private var searchText = ""
+    @State private var cityText = ""
     @State private var path = NavigationPath()
     
     @AppStorage("own_business_is_favorite") private var ownBusinessIsFavorite = false
@@ -25,6 +26,8 @@ struct SearchView: View {
         let category = businessStore.profile.category.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanCategory = category.isEmpty ? "Geschäft" : category
         
+        let address = businessStore.profile.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        
         return Shop(
             id: Shop.ownBusinessPreviewId,
             name: name,
@@ -40,31 +43,36 @@ struct SearchView: View {
             isNew: true,
             isOwnBusiness: true,
             coverImageData: businessStore.profile.coverImageData,
-            address: businessStore.profile.address
+            address: address
         )
     }
     
     private var filteredNormalShopIDs: [UUID] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        guard !query.isEmpty else {
-            return shopStore.shops
-                .filter { !$0.isOwnBusiness }
-                .map { $0.id }
-        }
+        let query = normalizeSearchText(searchText)
+        let cityQuery = normalizeSearchText(cityText)
         
         return shopStore.shops
             .filter { !$0.isOwnBusiness }
             .filter { shop in
-                shop.name.localizedCaseInsensitiveContains(query) ||
-                shop.category.localizedCaseInsensitiveContains(query) ||
-                shop.subHeadline.localizedCaseInsensitiveContains(query) ||
-                shop.address.localizedCaseInsensitiveContains(query) ||
-                shop.visibleOffers.contains { offer in
-                    offer.title.localizedCaseInsensitiveContains(query) ||
-                    offer.description.localizedCaseInsensitiveContains(query) ||
-                    offer.badgeText.localizedCaseInsensitiveContains(query)
+                guard !cityQuery.isEmpty else {
+                    return true
                 }
+                
+                return matchesCitySearch(shop: shop, cityQuery: cityQuery)
+            }
+            .filter { shop in
+                guard !query.isEmpty else {
+                    return true
+                }
+                
+                return matchesGeneralSearch(shop: shop, query: query)
+            }
+            .sorted {
+                if $0.favoriteCount == $1.favoriteCount {
+                    return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                }
+                
+                return $0.favoriteCount > $1.favoriteCount
             }
             .map { $0.id }
     }
@@ -72,22 +80,43 @@ struct SearchView: View {
     private var shouldShowBusinessShop: Bool {
         guard let businessShop else { return false }
         
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = normalizeSearchText(searchText)
+        let cityQuery = normalizeSearchText(cityText)
+        
+        if !cityQuery.isEmpty &&
+            !matchesCitySearch(shop: businessShop, cityQuery: cityQuery) {
+            return false
+        }
         
         guard !query.isEmpty else {
             return true
         }
         
-        return businessShop.name.localizedCaseInsensitiveContains(query) ||
-        businessShop.category.localizedCaseInsensitiveContains(query) ||
-        businessShop.subHeadline.localizedCaseInsensitiveContains(query) ||
-        businessShop.address.localizedCaseInsensitiveContains(query) ||
-        businessShop.rewardText.localizedCaseInsensitiveContains(query) ||
-        businessShop.rewardDescription.localizedCaseInsensitiveContains(query)
+        return matchesGeneralSearch(shop: businessShop, query: query)
     }
     
     private var hasResults: Bool {
         shouldShowBusinessShop || !filteredNormalShopIDs.isEmpty
+    }
+    
+    private var resultHeadline: String {
+        let city = cityText.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        if city.isEmpty {
+            return "Suchergebnisse"
+        }
+        
+        return "Geschäfte in \(city)"
+    }
+    
+    private var resultSubheadline: String {
+        let city = cityText.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        if city.isEmpty {
+            return "Nach Followern sortiert"
+        }
+        
+        return "Stadt, PLZ und Stadtteil werden berücksichtigt"
     }
     
     var body: some View {
@@ -97,10 +126,16 @@ struct SearchView: View {
                 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text("Suchergebnisse")
-                            .font(.title2)
-                            .bold()
-                            .padding(.horizontal)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(resultHeadline)
+                                .font(.title2)
+                                .bold()
+                            
+                            Text(resultSubheadline)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal)
                         
                         if hasResults {
                             VStack(spacing: 14) {
@@ -165,18 +200,50 @@ struct SearchView: View {
     }
     
     private var searchHeader: some View {
-        HStack(spacing: 14) {
+        VStack(spacing: 10) {
+            HStack(spacing: 14) {
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.gray)
+                    
+                    TextField("Geschäft oder Angebot suchen...", text: $searchText)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    
+                    if !searchText.isEmpty {
+                        Button(action: {
+                            searchText = ""
+                        }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.gray.opacity(0.55))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(Color(.systemGray6))
+                .cornerRadius(13)
+                
+                Button("Abbrechen") {
+                    isSearching = false
+                }
+                .foregroundColor(themeBrown)
+                .font(.system(size: 16, weight: .semibold))
+                .buttonStyle(.plain)
+            }
+            
             HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.gray)
+                Image(systemName: "mappin.and.ellipse")
+                    .foregroundColor(themeBrown)
                 
-                TextField("Geschäft oder Angebot suchen...", text: $searchText)
+                TextField("Stadt, Stadtteil oder PLZ eingeben", text: $cityText)
                     .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
+                    .textInputAutocapitalization(.words)
                 
-                if !searchText.isEmpty {
+                if !cityText.isEmpty {
                     Button(action: {
-                        searchText = ""
+                        cityText = ""
                     }) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(.gray.opacity(0.55))
@@ -188,13 +255,6 @@ struct SearchView: View {
             .padding(.vertical, 11)
             .background(Color(.systemGray6))
             .cornerRadius(13)
-            
-            Button("Abbrechen") {
-                isSearching = false
-            }
-            .foregroundColor(themeBrown)
-            .font(.system(size: 16, weight: .semibold))
-            .buttonStyle(.plain)
         }
         .padding(.horizontal)
         .padding(.top, 18)
@@ -211,7 +271,7 @@ struct SearchView: View {
             Text("Keine Ergebnisse")
                 .font(.system(size: 21, weight: .bold))
             
-            Text("Versuche es mit einem anderen Namen, einer Kategorie oder einem Angebot.")
+            Text("Versuche es mit einem anderen Namen, einer Kategorie, einem Angebot, einer Stadt, einem Stadtteil oder einer PLZ.")
                 .font(.system(size: 14))
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
@@ -219,6 +279,96 @@ struct SearchView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
+    }
+    
+    private func matchesGeneralSearch(shop: Shop, query: String) -> Bool {
+        let searchableText = normalizeSearchText(
+            [
+                shop.name,
+                shop.category,
+                shop.subHeadline,
+                shop.address,
+                shop.street,
+                shop.houseNumber,
+                shop.postalCode,
+                shop.city,
+                shop.district,
+                shop.federalState,
+                shop.country,
+                shop.rewardText,
+                shop.rewardDescription,
+                shop.description
+            ]
+            .joined(separator: " ")
+        )
+        
+        if searchableText.contains(query) {
+            return true
+        }
+        
+        return shop.visibleOffers.contains { offer in
+            let offerText = normalizeSearchText(
+                [
+                    offer.title,
+                    offer.description,
+                    offer.badgeText
+                ]
+                .joined(separator: " ")
+            )
+            
+            return offerText.contains(query)
+        }
+    }
+    
+    private func matchesCitySearch(shop: Shop, cityQuery: String) -> Bool {
+        let keywords = shop.searchCityKeywords.map { normalizeSearchText($0) }
+        
+        if keywords.contains(cityQuery) {
+            return true
+        }
+        
+        if keywords.contains(where: { $0.contains(cityQuery) || cityQuery.contains($0) }) {
+            return true
+        }
+        
+        let structuredLocationText = normalizeSearchText(
+            [
+                shop.city,
+                shop.district,
+                shop.postalCode,
+                shop.federalState,
+                shop.country,
+                shop.address,
+                shop.street
+            ]
+            .joined(separator: " ")
+        )
+        
+        if structuredLocationText.contains(cityQuery) {
+            return true
+        }
+        
+        let queryWords = cityQuery
+            .split(separator: " ")
+            .map(String.init)
+            .filter { $0.count >= 2 }
+        
+        if queryWords.isEmpty {
+            return false
+        }
+        
+        return queryWords.allSatisfy { word in
+            structuredLocationText.contains(word) ||
+            keywords.contains(where: { $0.contains(word) })
+        }
+    }
+    
+    private func normalizeSearchText(_ text: String) -> String {
+        text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .folding(options: .diacriticInsensitive, locale: .current)
+            .replacingOccurrences(of: "ß", with: "ss")
     }
 }
 
@@ -242,6 +392,34 @@ struct SearchResultRow: View {
         }
         
         return "\(shop.currentStamps)/\(shop.totalStamps) Stempel"
+    }
+    
+    private var followerText: String {
+        shop.favoriteCount == 1 ? "1 Follower" : "\(shop.favoriteCount) Follower"
+    }
+    
+    private var locationText: String {
+        let cityLine = [
+            shop.postalCode,
+            shop.city
+        ]
+        .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        .joined(separator: " ")
+        
+        if !shop.district.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !cityLine.isEmpty {
+            return "\(shop.district) • \(cityLine)"
+        }
+        
+        if !cityLine.isEmpty {
+            return cityLine
+        }
+        
+        if !shop.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return shop.address
+        }
+        
+        return shop.subHeadline
     }
     
     var body: some View {
@@ -275,10 +453,26 @@ struct SearchResultRow: View {
                                     }
                                 }
                                 
-                                Text(shop.subHeadline)
-                                    .font(.system(size: 13))
+                                Text(shop.category)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(themeBrown)
+                                    .lineLimit(1)
+                                
+                                Text(locationText)
+                                    .font(.system(size: 12))
                                     .foregroundColor(.secondary)
                                     .lineLimit(1)
+                                
+                                if shop.favoriteCount > 0 {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "heart.fill")
+                                            .font(.system(size: 10, weight: .bold))
+                                        
+                                        Text(followerText)
+                                            .font(.system(size: 11, weight: .bold))
+                                    }
+                                    .foregroundColor(.red.opacity(0.85))
+                                }
                             }
                             
                             Spacer()

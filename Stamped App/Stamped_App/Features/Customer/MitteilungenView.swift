@@ -92,6 +92,7 @@ struct MitteilungenView: View {
             .sheet(item: $selectedNotification) { notification in
                 NotificationDetailSheet(
                     notification: notification,
+                    shops: shops,
                     onClose: {
                         selectedNotification = nil
                     },
@@ -562,14 +563,17 @@ struct NotificationRowCard: View {
 
 struct NotificationDetailSheet: View {
     let notification: DigitalNotification
+    let shops: [Shop]
     let onClose: () -> Void
     let onUpdated: () -> Void
     
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authVM: AuthViewModel
+    @EnvironmentObject var shopStore: ShopStore
     
     @State private var isWorking = false
     @State private var actionError: String? = nil
+    @State private var selectedShopForOffer: Shop? = nil
     
     private let responseService = EmployeeInvitationResponseService()
     private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
@@ -648,7 +652,7 @@ struct NotificationDetailSheet: View {
             if notification.kind == .invitation && notification.invitationStatus == "pending" {
                 invitationActions
             } else {
-                Button(action: closeSheet) {
+                Button(action: handlePrimaryAction) {
                     Text(actionTitle)
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white)
@@ -671,6 +675,11 @@ struct NotificationDetailSheet: View {
         }
         .padding(.bottom, 20)
         .presentationDetents([.medium, .large])
+        .sheet(item: $selectedShopForOffer) { shop in
+            NavigationStack {
+                ShopDetailView(shop: shopStore.binding(for: shop))
+            }
+        }
     }
     
     private var invitationActions: some View {
@@ -734,6 +743,35 @@ struct NotificationDetailSheet: View {
         }
     }
     
+    private func handlePrimaryAction() {
+        switch notification.kind {
+        case .offer:
+            openOfferShop()
+        default:
+            closeSheet()
+        }
+    }
+
+    private func openOfferShop() {
+        actionError = nil
+
+        let cleanBusinessId = notification.businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        guard !cleanBusinessId.isEmpty else {
+            actionError = "Zu diesem Angebot wurde kein Geschäft gefunden."
+            return
+        }
+
+        if let shop = shops.first(where: {
+            ($0.businessId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == cleanBusinessId
+        }) {
+            selectedShopForOffer = shop
+        } else {
+            actionError = "Dieses Geschäft konnte aktuell nicht geladen werden. Öffne kurz die Startseite und versuche es erneut."
+        }
+    }
+
     private func acceptInvitation() {
         actionError = nil
         isWorking = true

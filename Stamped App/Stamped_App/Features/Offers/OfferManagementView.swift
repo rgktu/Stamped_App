@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OfferManagementView: View {
     @EnvironmentObject var businessStore: BusinessStore
+    @EnvironmentObject var authVM: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
     @State private var searchText = ""
@@ -9,8 +10,10 @@ struct OfferManagementView: View {
     @State private var selectedOfferToEdit: BusinessOffer? = nil
     @State private var offerToDelete: BusinessOffer? = nil
     @State private var showDeleteAlert = false
+    @State private var isDeleting = false
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    private let offersService = OffersService()
     
     private var filteredOffers: [BusinessOffer] {
         let sorted = businessStore.offers.sorted { $0.createdAt > $1.createdAt }
@@ -59,7 +62,7 @@ struct OfferManagementView: View {
                                     }
                                     .contextMenu {
                                         Button {
-                                            businessStore.toggleOfferActive(offer)
+                                            toggleOfferActive(offer)
                                         } label: {
                                             Label(
                                                 offer.isActive ? "Pausieren" : "Aktivieren",
@@ -98,10 +101,12 @@ struct OfferManagementView: View {
         .sheet(isPresented: $showCreateSheet) {
             OfferEditorSheet(existingOffer: nil)
                 .environmentObject(businessStore)
+                .environmentObject(authVM)
         }
         .sheet(item: $selectedOfferToEdit) { offer in
             OfferEditorSheet(existingOffer: offer)
                 .environmentObject(businessStore)
+                .environmentObject(authVM)
         }
         .alert("Angebot löschen?", isPresented: $showDeleteAlert) {
             Button("Abbrechen", role: .cancel) {
@@ -109,14 +114,58 @@ struct OfferManagementView: View {
             }
             
             Button("Löschen", role: .destructive) {
-                if let offerToDelete {
-                    businessStore.removeOffer(offerToDelete)
-                }
-                
-                offerToDelete = nil
+                deleteSelectedOffer()
             }
         } message: {
-            Text("Dieses Angebot wird aus deiner lokalen Angebotsliste entfernt.")
+            Text("Dieses Angebot wird dauerhaft gelöscht.")
+        }
+        .onAppear {
+            businessStore.loadOffersFromFirestore()
+        }
+    }
+    
+    // MARK: - Actions
+    
+    private func toggleOfferActive(_ offer: BusinessOffer) {
+        var updatedOffer = offer
+        updatedOffer.isActive.toggle()
+        
+        businessStore.updateOffer(updatedOffer)
+        
+        Task {
+            do {
+                try await offersService.updateOffer(updatedOffer)
+                await MainActor.run {
+                    businessStore.loadOffersFromFirestore()
+                }
+            } catch {
+                print("❌ Angebot konnte nicht aktualisiert werden:", error.localizedDescription)
+            }
+        }
+    }
+    
+    private func deleteSelectedOffer() {
+        guard let offerToDelete else { return }
+        
+        isDeleting = true
+        
+        Task {
+            do {
+                try await offersService.deleteOffer(offerToDelete)
+                
+                await MainActor.run {
+                    businessStore.removeOffer(offerToDelete)
+                    self.offerToDelete = nil
+                    self.isDeleting = false
+                    businessStore.loadOffersFromFirestore()
+                }
+            } catch {
+                await MainActor.run {
+                    print("❌ Angebot konnte nicht gelöscht werden:", error.localizedDescription)
+                    self.offerToDelete = nil
+                    self.isDeleting = false
+                }
+            }
         }
     }
     
@@ -170,7 +219,7 @@ struct OfferManagementView: View {
                     Text("\(businessStore.offers.count) Angebote")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                     
-                    Text("Aktionen für Kunden und Favoriten")
+                    Text("Aktionen für Kunden und Follower")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                 }
@@ -238,7 +287,7 @@ struct OfferManagementView: View {
             Text(searchText.isEmpty ? "Noch keine Angebote" : "Keine Treffer")
                 .font(.system(size: 21, weight: .bold))
             
-            Text(searchText.isEmpty ? "Erstelle Aktionen wie doppelte Stempel, Rabatte oder Gratis-Artikel. Später können Kunden darüber Mitteilungen erhalten." : "Es wurde kein Angebot gefunden, das zu deiner Suche passt.")
+            Text(searchText.isEmpty ? "Erstelle Aktionen wie doppelte Stempel, Rabatte oder Gratis-Artikel. Follower können später darüber Mitteilungen erhalten." : "Es wurde kein Angebot gefunden, das zu deiner Suche passt.")
                 .font(.system(size: 14))
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
@@ -373,6 +422,7 @@ struct OfferRow: View {
 
 struct OfferEditorSheet: View {
     @EnvironmentObject var businessStore: BusinessStore
+    @EnvironmentObject var authVM: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
     let existingOffer: BusinessOffer?
@@ -384,16 +434,32 @@ struct OfferEditorSheet: View {
     @State private var isActive: Bool
     
     @State private var showValidationAlert = false
+    @State private var showBusinessIdAlert = false
+    @State private var showSaveErrorAlert = false
+    @State private var saveErrorText = ""
+    @State private var isSaving = false
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    private let offersService = OffersService()
     
     private var isEditing: Bool {
         existingOffer != nil
     }
     
+    private var cleanBusinessId: String {
+        if let existingBusinessId = existingOffer?.businessId.trimmingCharacters(in: .whitespacesAndNewlines),
+           !existingBusinessId.isEmpty {
+            return existingBusinessId
+        }
+        
+        return authVM.businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+    
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !isSaving
     }
     
     init(existingOffer: BusinessOffer?) {
@@ -438,12 +504,23 @@ struct OfferEditorSheet: View {
                         dismiss()
                     }
                     .foregroundColor(brandBrown)
+                    .disabled(isSaving)
                 }
             }
             .alert("Angaben prüfen", isPresented: $showValidationAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text("Bitte gib einen Titel und eine Beschreibung ein.")
+            }
+            .alert("Business-ID fehlt", isPresented: $showBusinessIdAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Dieses Angebot kann nicht gespeichert werden, weil keine Business-ID gefunden wurde. Bitte logge dich neu ein.")
+            }
+            .alert("Fehler beim Speichern", isPresented: $showSaveErrorAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(saveErrorText)
             }
         }
         .presentationDetents([.large])
@@ -489,6 +566,7 @@ struct OfferEditorSheet: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(isSaving)
                 }
             }
         }
@@ -513,6 +591,7 @@ struct OfferEditorSheet: View {
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color.gray.opacity(0.18), lineWidth: 1)
                     )
+                    .disabled(isSaving)
             }
             
             VStack(alignment: .leading, spacing: 8) {
@@ -534,6 +613,7 @@ struct OfferEditorSheet: View {
                         .frame(minHeight: 120)
                         .padding(10)
                         .scrollContentBackground(.hidden)
+                        .disabled(isSaving)
                 }
                 .background(Color.white)
                 .cornerRadius(14)
@@ -557,6 +637,7 @@ struct OfferEditorSheet: View {
             )
             .datePickerStyle(.compact)
             .font(.system(size: 16, weight: .semibold))
+            .disabled(isSaving)
         }
         .offerCardStyle()
     }
@@ -570,12 +651,13 @@ struct OfferEditorSheet: View {
                     Text(isActive ? "Angebot ist aktiv" : "Angebot ist pausiert")
                         .font(.system(size: 16, weight: .bold))
                     
-                    Text("Aktive Angebote können später Kunden und Favoriten angezeigt werden.")
+                    Text("Aktive Angebote können Kunden angezeigt werden. Neue aktive Angebote können Follower benachrichtigen.")
                         .font(.system(size: 13))
                         .foregroundColor(.gray)
                 }
             }
             .tint(brandBrown)
+            .disabled(isSaving)
         }
         .offerCardStyle()
     }
@@ -583,8 +665,13 @@ struct OfferEditorSheet: View {
     private var saveButton: some View {
         Button(action: saveOffer) {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill")
-                Text(isEditing ? "Änderungen speichern" : "Angebot erstellen")
+                if isSaving {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                    Text(isEditing ? "Änderungen speichern" : "Angebot erstellen")
+                }
             }
             .font(.system(size: 17, weight: .bold))
             .foregroundColor(.white)
@@ -615,25 +702,61 @@ struct OfferEditorSheet: View {
             return
         }
         
+        guard !cleanBusinessId.isEmpty else {
+            showBusinessIdAlert = true
+            return
+        }
+        
+        isSaving = true
+        
+        let finalOffer: BusinessOffer
+        
         if var existingOffer {
             existingOffer.title = cleanTitle
             existingOffer.description = cleanDescription
             existingOffer.type = selectedType
             existingOffer.validUntil = validUntil
             existingOffer.isActive = isActive
-            
-            businessStore.updateOffer(existingOffer)
+            finalOffer = existingOffer
         } else {
-            businessStore.addOffer(
+            finalOffer = BusinessOffer(
+                firestoreId: nil,
+                id: UUID(),
+                businessId: cleanBusinessId,
                 title: cleanTitle,
                 description: cleanDescription,
                 type: selectedType,
                 validUntil: validUntil,
-                isActive: isActive
+                isActive: isActive,
+                createdAt: Date()
             )
         }
         
-        dismiss()
+        Task {
+            do {
+                if isEditing {
+                    try await offersService.updateOffer(finalOffer)
+                } else {
+                    try await offersService.createOffer(finalOffer)
+                }
+                
+                await MainActor.run {
+                    if isEditing {
+                        businessStore.updateOffer(finalOffer)
+                    }
+                    
+                    businessStore.loadOffersFromFirestore()
+                    isSaving = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    isSaving = false
+                    saveErrorText = error.localizedDescription
+                    showSaveErrorAlert = true
+                }
+            }
+        }
     }
 }
 

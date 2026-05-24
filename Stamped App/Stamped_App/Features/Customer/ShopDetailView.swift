@@ -16,9 +16,14 @@ struct ShopDetailView: View {
     @State private var showRewardQR = false
     @State private var customerCode = ""
     @State private var isLoadingCustomerCode = false
+    @State private var followersCount: Int = 0
     
     private let progressService = CustomerStampProgressService()
     private let brownColor = Color(red: 0.55, green: 0.35, blue: 0.25)
+    
+    private var followerText: String {
+        followersCount == 1 ? "1 Follower" : "\(followersCount) Follower"
+    }
     
     private var effectiveCurrentStamps: Int {
         remoteProgress?.currentStamps ?? shop.currentStamps
@@ -64,11 +69,9 @@ struct ShopDetailView: View {
         return "Adresse noch nicht hinterlegt"
     }
     
-    
     private var displayDescription: String {
         shop.description.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    
     
     private var canShowRewardQR: Bool {
         effectiveAvailableRewards > 0 &&
@@ -115,6 +118,10 @@ struct ShopDetailView: View {
                     
                     locationBox
                     
+                    if shop.hasContactInfo {
+                        contactBox
+                    }
+                    
                     Spacer(minLength: 90)
                 }
                 .padding(.top, 8)
@@ -123,8 +130,10 @@ struct ShopDetailView: View {
         .navigationBarHidden(true)
         .background(Color.white.ignoresSafeArea())
         .onAppear {
+            followersCount = shop.favoriteCount
             startProgressListener()
             loadCustomerCode()
+            loadFollowersCount()
         }
         .onDisappear {
             progressService.stopListening()
@@ -137,6 +146,137 @@ struct ShopDetailView: View {
                 rewardPayload: rewardPayload
             )
         }
+    }
+    
+    private var contactBox: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(brownColor.opacity(0.12))
+                        .frame(width: 42, height: 42)
+                    
+                    Image(systemName: "person.crop.circle.badge.questionmark")
+                        .foregroundColor(brownColor)
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Kontakt")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Nimm direkt Kontakt mit dem Geschäft auf.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+            }
+            
+            VStack(spacing: 10) {
+                if !shop.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    contactButton(
+                        title: "Anrufen",
+                        icon: "phone.fill",
+                        action: openPhone
+                    )
+                }
+                
+                if !shop.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    contactButton(
+                        title: "E-Mail schreiben",
+                        icon: "envelope.fill",
+                        action: openEmail
+                    )
+                }
+                
+                if !shop.websiteURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    contactButton(
+                        title: "Website öffnen",
+                        icon: "globe",
+                        action: openWebsite
+                    )
+                }
+                
+                if !shop.instagramName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    contactButton(
+                        title: "Instagram öffnen",
+                        icon: "camera.fill",
+                        action: openInstagram
+                    )
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.systemGray6).opacity(0.55))
+        .cornerRadius(20)
+        .padding(.horizontal)
+    }
+    
+    private func contactButton(
+        title: String,
+        icon: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .frame(width: 22)
+                
+                Text(title)
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .font(.system(size: 15, weight: .bold))
+            .foregroundColor(brownColor)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 14)
+            .background(Color.white)
+            .cornerRadius(14)
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private func openPhone() {
+        let cleanPhone = shop.phoneNumber
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: " ", with: "")
+        
+        guard let url = URL(string: "tel://\(cleanPhone)") else { return }
+        UIApplication.shared.open(url)
+    }
+    
+    private func openEmail() {
+        let cleanEmail = shop.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: "mailto:\(cleanEmail)") else { return }
+        UIApplication.shared.open(url)
+    }
+    
+    private func openWebsite() {
+        var cleanWebsite = shop.websiteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        if !cleanWebsite.lowercased().hasPrefix("http") {
+            cleanWebsite = "https://\(cleanWebsite)"
+        }
+        
+        guard let url = URL(string: cleanWebsite) else { return }
+        UIApplication.shared.open(url)
+    }
+    
+    private func openInstagram() {
+        var cleanInstagram = shop.instagramName.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        cleanInstagram = cleanInstagram
+            .replacingOccurrences(of: "@", with: "")
+            .replacingOccurrences(of: "https://instagram.com/", with: "")
+            .replacingOccurrences(of: "https://www.instagram.com/", with: "")
+        
+        guard let url = URL(string: "https://instagram.com/\(cleanInstagram)") else { return }
+        UIApplication.shared.open(url)
     }
     
     private func startProgressListener() {
@@ -173,6 +313,30 @@ struct ShopDetailView: View {
                 }
             }
         )
+    }
+    
+    private func loadFollowersCount() {
+        let cleanBusinessId = shop.businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        
+        guard !cleanBusinessId.isEmpty else {
+            followersCount = shop.favoriteCount
+            return
+        }
+        
+        Firestore.firestore()
+            .collection("businesses")
+            .document(cleanBusinessId)
+            .addSnapshotListener { snapshot, _ in
+                DispatchQueue.main.async {
+                    let data = snapshot?.data() ?? [:]
+                    let favoriteCount = data["favoriteCount"] as? Int
+                    let followerCount = data["followerCount"] as? Int
+                    
+                    followersCount = favoriteCount ?? followerCount ?? shop.favoriteCount
+                    shop.favoriteCount = followersCount
+                }
+            }
     }
     
     private func loadCustomerCode() {
@@ -229,7 +393,7 @@ struct ShopDetailView: View {
                 placeholderSystemName: "storefront",
                 showDarkOverlay: true
             )
-            .frame(height: 200)
+            .frame(height: 220)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             
             if showFavoriteButton {
@@ -238,14 +402,14 @@ struct ShopDetailView: View {
                         Spacer()
                         
                         favoriteButton
-                            .padding(15)
+                            .padding(14)
                     }
                     
                     Spacer()
                 }
             }
             
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(shop.category.uppercased())
                         .font(.system(size: 10, weight: .bold))
@@ -277,7 +441,63 @@ struct ShopDetailView: View {
         .padding(.horizontal)
     }
     
-    
+    private var favoriteButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            
+            let newValue = !shop.isFavorite
+            
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
+                shop.isFavorite = newValue
+                
+                if newValue {
+                    followersCount += 1
+                } else {
+                    followersCount = max(0, followersCount - 1)
+                }
+            }
+            
+            shopStore.setFavorite(
+                shopID: shop.id,
+                isFavorite: newValue
+            )
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: shop.isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 13, weight: .bold))
+                
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(shop.isFavorite ? "Folge ich" : "Folgen")
+                        .font(.system(size: 13, weight: .bold))
+                    
+                    Text("\(followersCount) Follower")
+                        .font(.system(size: 10, weight: .medium))
+                        .opacity(0.82)
+                }
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(red: 1.0, green: 0.32, blue: 0.55),
+                        Color(red: 1.0, green: 0.18, blue: 0.45)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .cornerRadius(18)
+            .shadow(
+                color: Color.pink.opacity(0.22),
+                radius: 10,
+                x: 0,
+                y: 5
+            )
+        }
+        .buttonStyle(.plain)
+    }
     
     private var descriptionBox: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -309,42 +529,6 @@ struct ShopDetailView: View {
         .background(Color(.systemGray6).opacity(0.55))
         .cornerRadius(20)
         .padding(.horizontal)
-    }
-    
-    private var favoriteButton: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            
-            let newValue = !shop.isFavorite
-            
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-                shop.isFavorite = newValue
-            }
-            
-            shopStore.setFavorite(
-                shopID: shop.id,
-                isFavorite: newValue
-            )
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Color.white.opacity(0.94))
-                    .frame(width: 42, height: 42)
-                    .shadow(
-                        color: Color.black.opacity(0.14),
-                        radius: 9,
-                        x: 0,
-                        y: 5
-                    )
-                
-                Image(systemName: shop.isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundColor(shop.isFavorite ? .red : .gray)
-                    .scaleEffect(shop.isFavorite ? 1.06 : 1.0)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(shop.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
     }
     
     private var progressHeadline: some View {

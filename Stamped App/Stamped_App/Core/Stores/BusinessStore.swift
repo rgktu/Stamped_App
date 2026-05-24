@@ -374,27 +374,40 @@ enum BusinessOfferType: String, Codable, CaseIterable, Identifiable {
 }
 
 struct BusinessOffer: Identifiable, Codable, Equatable {
+
+    var firestoreId: String? = nil
+
     var id: UUID = UUID()
+
+    var businessId: String = ""
+
     var title: String
+
     var description: String
+
     var type: BusinessOfferType
+
     var validUntil: Date
+
     var isActive: Bool
+
     var createdAt: Date = Date()
-    
+
     var isExpired: Bool {
-        Calendar.current.startOfDay(for: validUntil) < Calendar.current.startOfDay(for: Date())
+        Calendar.current.startOfDay(for: validUntil)
+        <
+        Calendar.current.startOfDay(for: Date())
     }
-    
+
     var statusText: String {
+
         if isExpired {
             return "Abgelaufen"
         }
-        
+
         return isActive ? "Aktiv" : "Pausiert"
     }
 }
-
 // MARK: - Business Store
 
 final class BusinessStore: ObservableObject {
@@ -1416,7 +1429,39 @@ final class BusinessStore: ObservableObject {
     }
     
     // MARK: - Offers
-    
+
+    private let offersService = OffersService()
+
+    private var cleanActiveBusinessId: String {
+        activeBusinessIdForContentSync?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    func loadOffersFromFirestore(businessId: String? = nil) {
+        let finalBusinessId = businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? cleanActiveBusinessId
+        
+        guard !finalBusinessId.isEmpty else {
+            print("❌ Angebote konnten nicht geladen werden: Keine Business-ID gefunden.")
+            return
+        }
+
+        Task {
+            do {
+                let loadedOffers = try await offersService.loadOffers(
+                    for: finalBusinessId
+                )
+
+                await MainActor.run {
+                    self.offers = loadedOffers
+                }
+
+            } catch {
+                print("❌ Fehler beim Laden der Angebote:", error)
+            }
+        }
+    }
+
     func addOffer(
         title: String,
         description: String,
@@ -1426,11 +1471,19 @@ final class BusinessStore: ObservableObject {
     ) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        
+        let finalBusinessId = cleanActiveBusinessId
+
         guard !cleanTitle.isEmpty else { return }
         guard !cleanDescription.isEmpty else { return }
-        
+        guard !finalBusinessId.isEmpty else {
+            print("❌ Angebot konnte nicht erstellt werden: Keine Business-ID gefunden.")
+            return
+        }
+
         let offer = BusinessOffer(
+            firestoreId: nil,
+            id: UUID(),
+            businessId: finalBusinessId,
             title: cleanTitle,
             description: cleanDescription,
             type: type,
@@ -1438,22 +1491,73 @@ final class BusinessStore: ObservableObject {
             isActive: isActive,
             createdAt: Date()
         )
-        
+
         offers.append(offer)
+
+        Task {
+            do {
+                try await offersService.createOffer(offer)
+                await MainActor.run {
+                    self.loadOffersFromFirestore(businessId: finalBusinessId)
+                }
+            } catch {
+                print("❌ Fehler beim Speichern:", error)
+            }
+        }
     }
-    
+
     func updateOffer(_ updatedOffer: BusinessOffer) {
-        guard let index = offers.firstIndex(where: { $0.id == updatedOffer.id }) else { return }
+        guard let index = offers.firstIndex(where: { $0.id == updatedOffer.id }) else {
+            return
+        }
+
         offers[index] = updatedOffer
+
+        Task {
+            do {
+                try await offersService.updateOffer(updatedOffer)
+                await MainActor.run {
+                    self.loadOffersFromFirestore(businessId: updatedOffer.businessId)
+                }
+            } catch {
+                print("❌ Fehler beim Aktualisieren:", error)
+            }
+        }
     }
-    
+
     func removeOffer(_ offer: BusinessOffer) {
         offers.removeAll { $0.id == offer.id }
+
+        Task {
+            do {
+                try await offersService.deleteOffer(offer)
+                await MainActor.run {
+                    self.loadOffersFromFirestore(businessId: offer.businessId)
+                }
+            } catch {
+                print("❌ Fehler beim Löschen:", error)
+            }
+        }
     }
-    
+
     func toggleOfferActive(_ offer: BusinessOffer) {
-        guard let index = offers.firstIndex(where: { $0.id == offer.id }) else { return }
+        guard let index = offers.firstIndex(where: { $0.id == offer.id }) else {
+            return
+        }
+
         offers[index].isActive.toggle()
+        let updatedOffer = offers[index]
+
+        Task {
+            do {
+                try await offersService.updateOffer(updatedOffer)
+                await MainActor.run {
+                    self.loadOffersFromFirestore(businessId: updatedOffer.businessId)
+                }
+            } catch {
+                print("❌ Fehler beim Aktivieren:", error)
+            }
+        }
     }
     
     // MARK: - Stats

@@ -25,6 +25,22 @@ struct Shop: Identifiable, Hashable {
     var coverImageURL: String? = nil
     
     var address: String = ""
+    var street: String = ""
+    var houseNumber: String = ""
+    var postalCode: String = ""
+    var city: String = ""
+    var district: String = ""
+    var federalState: String = ""
+    var country: String = "Deutschland"
+    var searchCityKeywords: [String] = []
+    
+    var phoneNumber: String = ""
+    var email: String = ""
+    var websiteURL: String = ""
+    var instagramName: String = ""
+    
+    var favoriteCount: Int = 0
+    
     var offers: [ShopOffer] = []
     
     var stampShape: StampShape = .coffee
@@ -48,6 +64,31 @@ struct Shop: Identifiable, Hashable {
     
     var primaryOfferBadgeText: String {
         visibleOffers.first?.badgeText ?? ""
+    }
+    
+    var hasContactInfo: Bool {
+        !phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !websiteURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !instagramName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    
+    var favoriteCountText: String {
+        favoriteCount == 1 ? "1 Follower" : "\(favoriteCount) Follower"
+    }
+    
+    var cleanCitySearchText: String {
+        [
+            city,
+            district,
+            postalCode,
+            federalState,
+            country,
+            address
+        ]
+        .joined(separator: " ")
+        .lowercased()
+        .folding(options: .diacriticInsensitive, locale: .current)
     }
     
     static func == (lhs: Shop, rhs: Shop) -> Bool {

@@ -1,5 +1,4 @@
 import SwiftUI
-import FirebaseAILogic
 import PhotosUI
 import UIKit
 import FirebaseFirestore
@@ -12,10 +11,21 @@ struct BusinessProfileEditView: View {
     @State private var businessName = ""
     @State private var category = ""
     @State private var address = ""
+    @State private var street = ""
+    @State private var houseNumber = ""
+    @State private var postalCode = ""
+    @State private var city = ""
+    @State private var district = ""
+    @State private var federalState = ""
     @State private var description = ""
     @State private var legalForm = ""
     @State private var vatId = ""
     @State private var taxNumber = ""
+    
+    @State private var phoneNumber = ""
+    @State private var email = ""
+    @State private var websiteURL = ""
+    @State private var instagramName = ""
     
     @State private var coverImageData: Data? = nil
     @State private var coverImageURL: String? = nil
@@ -27,13 +37,11 @@ struct BusinessProfileEditView: View {
     @State private var isSaving = false
     @State private var errorMessage: String? = nil
     
-    @State private var isGeneratingDescription = false
-    @State private var aiDescriptionSuggestion = ""
-    @State private var showAISuggestionSheet = false
-    
     private let imageUploadService = FirebaseImageUploadService()
     private let liveSyncService = BusinessLiveSyncService()
-    private let descriptionAIService = BusinessDescriptionAIService()
+    private let db = Firestore.firestore()
+    
+    private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
     private let categories = [
         "Restaurant",
@@ -56,10 +64,49 @@ struct BusinessProfileEditView: View {
         "e.K."
     ]
     
-    private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
+    private let federalStates = [
+        "Baden-Württemberg",
+        "Bayern",
+        "Berlin",
+        "Brandenburg",
+        "Bremen",
+        "Hamburg",
+        "Hessen",
+        "Mecklenburg-Vorpommern",
+        "Niedersachsen",
+        "Nordrhein-Westfalen",
+        "Rheinland-Pfalz",
+        "Saarland",
+        "Sachsen",
+        "Sachsen-Anhalt",
+        "Schleswig-Holstein",
+        "Thüringen"
+    ]
+    
+    private var cleanBusinessId: String {
+        authVM.businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+    
+    private var coverImageStoragePath: String {
+        "businesses/\(cleanBusinessId)/images/cover/cover.jpg"
+    }
     
     private var canSave: Bool {
-        !businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving && !isGeneratingDescription
+        !businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !isSaving
+    }
+    
+    private var fullStructuredAddress: String {
+        let line1 = "\(street.trimmingCharacters(in: .whitespacesAndNewlines)) \(houseNumber.trimmingCharacters(in: .whitespacesAndNewlines))"
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        let line2 = "\(postalCode.trimmingCharacters(in: .whitespacesAndNewlines)) \(city.trimmingCharacters(in: .whitespacesAndNewlines))"
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        return [line1, line2]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
     
     var body: some View {
@@ -77,6 +124,8 @@ struct BusinessProfileEditView: View {
                 
                 publicInformationCard
                 
+                contactInformationCard
+                
                 legalInformationCard
                 
                 Spacer(minLength: 160)
@@ -92,6 +141,7 @@ struct BusinessProfileEditView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             loadCurrentProfile()
+            loadContactDataFromFirestore()
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
@@ -118,18 +168,18 @@ struct BusinessProfileEditView: View {
         } message: {
             Text("Bitte gib mindestens den Namen deines Geschäfts ein.")
         }
-        .sheet(isPresented: $showAISuggestionSheet) {
-            aiSuggestionSheet
-        }
     }
     
     private var header: some View {
         HStack {
-            Button(action: { dismiss() }) {
+            Button(action: {
+                dismiss()
+            }) {
                 Image(systemName: "arrow.left")
                     .font(.system(size: 23, weight: .medium))
                     .foregroundColor(.black)
             }
+            .disabled(isSaving)
             
             Spacer()
             
@@ -184,7 +234,7 @@ struct BusinessProfileEditView: View {
                         Text("Dein Geschäft ist noch offline")
                             .font(.system(size: 15, weight: .bold))
                         
-                        Text("Hinterlege Name, Kategorie und Adresse. Danach brauchst du eine aktive Stempelkarte, bevor du dein Geschäft veröffentlichen kannst.")
+                        Text("Hinterlege Name, Kategorie, PLZ und Stadt. Danach brauchst du eine aktive Stempelkarte, bevor du dein Geschäft veröffentlichen kannst.")
                             .font(.system(size: 13))
                             .foregroundColor(.secondary)
                             .lineSpacing(3)
@@ -219,10 +269,21 @@ struct BusinessProfileEditView: View {
             ZStack(alignment: .bottomTrailing) {
                 coverPreview
                     .frame(height: 190)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: 18,
+                            style: .continuous
+                        )
+                    )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.black.opacity(0.06), lineWidth: 1)
+                        RoundedRectangle(
+                            cornerRadius: 18,
+                            style: .continuous
+                        )
+                        .stroke(
+                            Color.black.opacity(0.06),
+                            lineWidth: 1
+                        )
                     )
                 
                 PhotosPicker(
@@ -237,9 +298,14 @@ struct BusinessProfileEditView: View {
                                 .font(.system(size: 22, weight: .bold))
                                 .foregroundColor(.white)
                         )
-                        .shadow(color: brandBrown.opacity(0.25), radius: 10, x: 0, y: 5)
+                        .shadow(
+                            color: brandBrown.opacity(0.25),
+                            radius: 10,
+                            x: 0,
+                            y: 5
+                        )
                 }
-                .disabled(isSaving || isGeneratingDescription)
+                .disabled(isSaving)
                 .padding(14)
             }
             
@@ -258,7 +324,7 @@ struct BusinessProfileEditView: View {
                     }
                     .font(.system(size: 14, weight: .semibold))
                 }
-                .disabled(isSaving || isGeneratingDescription)
+                .disabled(isSaving)
             }
         }
     }
@@ -267,6 +333,7 @@ struct BusinessProfileEditView: View {
     private var coverPreview: some View {
         if let coverImageData,
            let uiImage = UIImage(data: coverImageData) {
+            
             Image(uiImage: uiImage)
                 .resizable()
                 .scaledToFill()
@@ -281,14 +348,19 @@ struct BusinessProfileEditView: View {
                         endPoint: .bottom
                     )
                 )
+            
         } else if let coverImageURL,
                   let url = URL(string: coverImageURL) {
+            
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .empty:
                     ProgressView()
                         .tint(brandBrown)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: .infinity
+                        )
                     
                 case .success(let image):
                     image
@@ -313,35 +385,39 @@ struct BusinessProfileEditView: View {
                     placeholderCover
                 }
             }
+            
         } else {
             placeholderCover
         }
     }
     
     private var placeholderCover: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        brandBrown.opacity(0.55),
-                        brandBrown.opacity(0.22),
-                        Color.white.opacity(0.8)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        RoundedRectangle(
+            cornerRadius: 18,
+            style: .continuous
+        )
+        .fill(
+            LinearGradient(
+                colors: [
+                    brandBrown.opacity(0.55),
+                    brandBrown.opacity(0.22),
+                    Color.white.opacity(0.8)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-            .overlay(
-                VStack(spacing: 10) {
-                    Image(systemName: "photo")
-                        .font(.system(size: 34))
-                        .foregroundColor(.white.opacity(0.9))
-                    
-                    Text("Titelbild hinzufügen")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
-                }
-            )
+        )
+        .overlay(
+            VStack(spacing: 10) {
+                Image(systemName: "photo")
+                    .font(.system(size: 34))
+                    .foregroundColor(.white.opacity(0.9))
+                
+                Text("Titelbild hinzufügen")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+        )
     }
     
     private var publicInformationCard: some View {
@@ -366,12 +442,61 @@ struct BusinessProfileEditView: View {
                 options: categories
             )
             
-            BusinessEditTextArea(
-                label: "GESCHÄFTSADRESSE",
-                icon: "location",
-                placeholder: "Straße, Hausnummer, PLZ und Stadt",
-                text: $address,
-                height: 90
+            BusinessEditSectionHeader(
+                icon: "mappin.and.ellipse",
+                title: "Adresse"
+            )
+            
+            HStack(spacing: 10) {
+                BusinessEditTextField(
+                    label: "STRASSE",
+                    icon: "road.lanes",
+                    placeholder: "Musterstraße",
+                    text: $street
+                )
+                
+                BusinessEditTextField(
+                    label: "NR.",
+                    icon: "number",
+                    placeholder: "12",
+                    text: $houseNumber,
+                    capitalization: .never
+                )
+                .frame(width: 100)
+            }
+            
+            HStack(spacing: 10) {
+                BusinessEditTextField(
+                    label: "PLZ",
+                    icon: "number",
+                    placeholder: "60529",
+                    text: $postalCode,
+                    capitalization: .never,
+                    keyboardType: .numberPad
+                )
+                .frame(width: 120)
+                
+                BusinessEditTextField(
+                    label: "STADT",
+                    icon: "building.2",
+                    placeholder: "Frankfurt am Main",
+                    text: $city
+                )
+            }
+            
+            BusinessEditTextField(
+                label: "STADTTEIL / ORTSTEIL",
+                icon: "map",
+                placeholder: "z. B. Schwanheim",
+                text: $district
+            )
+            
+            BusinessEditMenuField(
+                label: "BUNDESLAND",
+                icon: "map.fill",
+                placeholder: "Bundesland wählen",
+                selection: $federalState,
+                options: federalStates
             )
             
             BusinessEditTextArea(
@@ -381,35 +506,51 @@ struct BusinessProfileEditView: View {
                 text: $description,
                 height: 130
             )
-            Button(action: generateDescriptionWithAI) {
-                HStack(spacing: 10) {
-                    if isGeneratingDescription {
-                        ProgressView()
-                            .tint(brandBrown)
-                    } else {
-                        Image(systemName: "sparkles")
-                    }
-                    
-                    Text(isGeneratingDescription ? "KI schreibt..." : "Beschreibung mit KI erstellen")
-                    
-                    Spacer()
-                }
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(brandBrown)
-                .padding(14)
-                .background(brandBrown.opacity(0.08))
-                .cornerRadius(14)
-            }
-            .disabled(isGeneratingDescription)
-            
-            
-            .disabled(
-                isGeneratingDescription ||
-                isSaving ||
-                businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        .businessEditCardStyle()
+    }
+    
+    private var contactInformationCard: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            BusinessEditSectionHeader(
+                icon: "person.crop.circle.badge.questionmark",
+                title: "Kontaktinformationen"
             )
-            .opacity(
-                businessName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1.0
+            
+            BusinessEditTextField(
+                label: "TELEFONNUMMER",
+                icon: "phone",
+                placeholder: "+49 123 456789",
+                text: $phoneNumber,
+                capitalization: .never,
+                keyboardType: .phonePad
+            )
+            
+            BusinessEditTextField(
+                label: "E-MAIL",
+                icon: "envelope",
+                placeholder: "kontakt@deingeschaeft.de",
+                text: $email,
+                capitalization: .never,
+                keyboardType: .emailAddress
+            )
+            
+            BusinessEditTextField(
+                label: "WEBSITE",
+                icon: "globe",
+                placeholder: "www.deineseite.de",
+                text: $websiteURL,
+                capitalization: .never,
+                keyboardType: .URL
+            )
+            
+            BusinessEditTextField(
+                label: "INSTAGRAM",
+                icon: "camera",
+                placeholder: "@deinaccount",
+                text: $instagramName,
+                capitalization: .never,
+                keyboardType: .default
             )
         }
         .businessEditCardStyle()
@@ -490,76 +631,16 @@ struct BusinessProfileEditView: View {
     }
     
     private var businessTypeTitle: String {
-        let cleanCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCategory =
+            category.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
         
         if cleanCategory.isEmpty {
             return "Geschäft"
         }
         
         return cleanCategory
-    }
-    
-    private var aiSuggestionSheet: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 9) {
-                        Image(systemName: "sparkles")
-                            .foregroundColor(brandBrown)
-                        
-                        Text("KI-Vorschlag")
-                            .font(.system(size: 22, weight: .bold))
-                    }
-                    
-                    Text("Prüfe den Text kurz. Wenn er passt, kannst du ihn als Beschreibung übernehmen.")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                        .lineSpacing(3)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                
-                ScrollView {
-                    Text(aiDescriptionSuggestion)
-                        .font(.system(size: 16))
-                        .foregroundColor(.primary)
-                        .lineSpacing(5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(18)
-                        .background(Color(.systemGray6).opacity(0.75))
-                        .cornerRadius(18)
-                }
-                
-                Spacer()
-                
-                Button {
-                    description = aiDescriptionSuggestion
-                    showAISuggestionSheet = false
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text("Beschreibung übernehmen")
-                    }
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 17)
-                    .background(brandBrown)
-                    .cornerRadius(16)
-                }
-                
-                Button {
-                    showAISuggestionSheet = false
-                } label: {
-                    Text("Abbrechen")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.secondary)
-                }
-            }
-            .padding(22)
-            .background(Color.white)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
     }
     
     private func loadCurrentProfile() {
@@ -575,62 +656,133 @@ struct BusinessProfileEditView: View {
         didRemoveCoverImage = false
     }
     
-    private func generateDescriptionWithAI() {
-        print("KI BUTTON GEDRÜCKT")
-        
-        let cleanName = businessName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        guard !cleanName.isEmpty else {
-            errorMessage = "Bitte gib zuerst den Namen deines Geschäfts ein."
+    private func loadContactDataFromFirestore() {
+        guard !cleanBusinessId.isEmpty else {
             return
         }
         
-        isGeneratingDescription = true
-        errorMessage = nil
-        
-        Task {
-            do {
-                let suggestion = try await descriptionAIService.generateBusinessDescription(
-                    businessName: cleanName,
-                    category: cleanCategory,
-                    address: cleanAddress,
-                    currentDescription: description
-                )
-
-                await MainActor.run {
-                    isGeneratingDescription = false
-                    aiDescriptionSuggestion = suggestion
-                    showAISuggestionSheet = true
-                }
-            } catch {
-                await MainActor.run {
-                    isGeneratingDescription = false
-                    errorMessage = "KI-Beschreibung konnte nicht erstellt werden: \(error.localizedDescription)"
-                    print("KI FEHLER:", error.localizedDescription)
+        db.collection("businesses")
+            .document(cleanBusinessId)
+            .getDocument { snapshot, _ in
+                DispatchQueue.main.async {
+                    let data = snapshot?.data() ?? [:]
+                    
+                    phoneNumber = data["phoneNumber"] as? String ?? ""
+                    email = data["email"] as? String ?? ""
+                    websiteURL = data["websiteURL"] as? String ?? ""
+                    instagramName = data["instagramName"] as? String ?? ""
+                    
+                    street = data["street"] as? String ?? ""
+                    houseNumber = data["houseNumber"] as? String ?? ""
+                    postalCode = data["postalCode"] as? String ?? ""
+                    city = data["city"] as? String ?? ""
+                    district = data["district"] as? String ?? ""
+                    federalState = data["federalState"] as? String ?? ""
+                    
+                    if street.isEmpty &&
+                        postalCode.isEmpty &&
+                        city.isEmpty {
+                        address = data["address"] as? String ?? address
+                    }
                 }
             }
-        }
     }
     
     private func saveProfile() {
-        let cleanName = businessName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanLegalForm = legalForm.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanVatId = vatId.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let cleanTaxNumber = taxNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName =
+            businessName.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanCategory =
+            category.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanStreet =
+            street.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanHouseNumber =
+            houseNumber.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanPostalCode =
+            postalCode.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanCity =
+            city.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanDistrict =
+            district.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanFederalState =
+            federalState.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanAddress = makeFullAddress(
+            street: cleanStreet,
+            houseNumber: cleanHouseNumber,
+            postalCode: cleanPostalCode,
+            city: cleanCity
+        )
+        
+        let cleanDescription =
+            description.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanLegalForm =
+            legalForm.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanVatId =
+            vatId.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            .uppercased()
+        
+        let cleanTaxNumber =
+            taxNumber.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanPhoneNumber =
+            phoneNumber.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanEmail =
+            email.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanWebsiteURL =
+            websiteURL.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        
+        let cleanInstagramName =
+            instagramName.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
         
         guard !cleanName.isEmpty else {
             showMissingNameAlert = true
             return
         }
         
-        let businessId = authVM.businessId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        
-        guard !businessId.isEmpty else {
+        guard !cleanBusinessId.isEmpty else {
             errorMessage = "Keine Business-ID gefunden. Bitte logge dich neu ein."
             return
         }
@@ -652,7 +804,7 @@ struct BusinessProfileEditView: View {
             businessStore.ensurePublishStateIsValid()
             
             liveSyncService.updateBusinessProfile(
-                businessId: businessId,
+                businessId: cleanBusinessId,
                 businessName: cleanName,
                 category: cleanCategory,
                 address: cleanAddress,
@@ -663,15 +815,25 @@ struct BusinessProfileEditView: View {
                 coverImageURL: finalCoverURL
             ) { result in
                 DispatchQueue.main.async {
-                    isSaving = false
-                    
                     switch result {
                     case .success:
-                        coverImageURL = finalCoverURL
-                        didRemoveCoverImage = false
-                        showSavedAlert = true
+                        saveExtraBusinessDataToFirestore(
+                            phoneNumber: cleanPhoneNumber,
+                            email: cleanEmail,
+                            websiteURL: cleanWebsiteURL,
+                            instagramName: cleanInstagramName,
+                            street: cleanStreet,
+                            houseNumber: cleanHouseNumber,
+                            postalCode: cleanPostalCode,
+                            city: cleanCity,
+                            district: cleanDistrict,
+                            federalState: cleanFederalState,
+                            address: cleanAddress,
+                            finalCoverURL: finalCoverURL
+                        )
                         
                     case .failure(let error):
+                        isSaving = false
                         errorMessage = error.localizedDescription
                     }
                 }
@@ -680,7 +842,7 @@ struct BusinessProfileEditView: View {
         
         if didRemoveCoverImage {
             imageUploadService.deleteImageIfExists(
-                path: "businesses/\(businessId)/cover.jpg"
+                path: coverImageStoragePath
             ) {
                 finishSave(finalCoverURL: nil)
             }
@@ -688,11 +850,9 @@ struct BusinessProfileEditView: View {
         }
         
         if let coverImageData {
-            let path = "businesses/\(businessId)/cover.jpg"
-            
             imageUploadService.uploadImageData(
                 coverImageData,
-                path: path
+                path: coverImageStoragePath
             ) { result in
                 DispatchQueue.main.async {
                     switch result {
@@ -709,6 +869,136 @@ struct BusinessProfileEditView: View {
         } else {
             finishSave(finalCoverURL: coverImageURL)
         }
+    }
+    
+    private func saveExtraBusinessDataToFirestore(
+        phoneNumber: String,
+        email: String,
+        websiteURL: String,
+        instagramName: String,
+        street: String,
+        houseNumber: String,
+        postalCode: String,
+        city: String,
+        district: String,
+        federalState: String,
+        address: String,
+        finalCoverURL: String?
+    ) {
+        let searchCityKeywords = makeSearchKeywords(
+            street: street,
+            houseNumber: houseNumber,
+            postalCode: postalCode,
+            city: city,
+            district: district,
+            federalState: federalState,
+            country: "Deutschland",
+            address: address
+        )
+        
+        let data: [String: Any] = [
+            "phoneNumber": phoneNumber,
+            "email": email,
+            "websiteURL": websiteURL,
+            "instagramName": instagramName,
+            "street": street,
+            "houseNumber": houseNumber,
+            "postalCode": postalCode,
+            "city": city,
+            "district": district,
+            "federalState": federalState,
+            "country": "Deutschland",
+            "address": address,
+            "searchCityKeywords": searchCityKeywords,
+            "updatedAt": Timestamp(date: Date())
+        ]
+        
+        db.collection("businesses")
+            .document(cleanBusinessId)
+            .setData(data, merge: true) { error in
+                DispatchQueue.main.async {
+                    isSaving = false
+                    
+                    if let error {
+                        errorMessage = error.localizedDescription
+                        return
+                    }
+                    
+                    coverImageURL = finalCoverURL
+                    didRemoveCoverImage = false
+                    showSavedAlert = true
+                }
+            }
+    }
+    
+    private func makeFullAddress(
+        street: String,
+        houseNumber: String,
+        postalCode: String,
+        city: String
+    ) -> String {
+        let line1 = "\(street) \(houseNumber)"
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        let line2 = "\(postalCode) \(city)"
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        return [line1, line2]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+    
+    private func makeSearchKeywords(
+        street: String,
+        houseNumber: String,
+        postalCode: String,
+        city: String,
+        district: String,
+        federalState: String,
+        country: String,
+        address: String
+    ) -> [String] {
+        let baseValues = [
+            street,
+            houseNumber,
+            postalCode,
+            city,
+            district,
+            federalState,
+            country,
+            address,
+            "\(postalCode) \(city)",
+            "\(city) \(district)",
+            "\(district) \(city)",
+            "\(street) \(houseNumber)"
+        ]
+        
+        var keywords = Set<String>()
+        
+        for value in baseValues {
+            let normalized = normalizeSearchText(value)
+            
+            if !normalized.isEmpty {
+                keywords.insert(normalized)
+            }
+            
+            for word in normalized.split(separator: " ") {
+                let cleanWord = String(word)
+                if cleanWord.count >= 2 {
+                    keywords.insert(cleanWord)
+                }
+            }
+        }
+        
+        return Array(keywords).sorted()
+    }
+    
+    private func normalizeSearchText(_ text: String) -> String {
+        text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .folding(options: .diacriticInsensitive, locale: .current)
+            .replacingOccurrences(of: "ß", with: "ss")
     }
     
     private func errorBox(_ text: String) -> some View {
@@ -754,6 +1044,7 @@ private struct BusinessEditTextField: View {
     let placeholder: String
     @Binding var text: String
     var capitalization: TextInputAutocapitalization = .words
+    var keyboardType: UIKeyboardType = .default
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
@@ -768,6 +1059,7 @@ private struct BusinessEditTextField: View {
             
             TextField(placeholder, text: $text)
                 .font(.system(size: 16))
+                .keyboardType(keyboardType)
                 .textInputAutocapitalization(capitalization)
                 .autocorrectionDisabled()
                 .padding()
@@ -909,6 +1201,11 @@ private extension View {
             .padding(22)
             .background(Color.white)
             .cornerRadius(20)
-            .shadow(color: Color.black.opacity(0.05), radius: 12, x: 0, y: 7)
+            .shadow(
+                color: Color.black.opacity(0.05),
+                radius: 12,
+                x: 0,
+                y: 7
+            )
     }
 }

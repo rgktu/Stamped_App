@@ -16,12 +16,14 @@ final class ShopStore: ObservableObject {
     
     private var favoritesListener: ListenerRegistration?
     private var publicBusinessesListener: ListenerRegistration?
+    private var publicOffersListener: ListenerRegistration?
     private var stampProgressListener: ListenerRegistration?
     private var notificationsListener: ListenerRegistration?
     
     private var favoriteIDs: Set<UUID> = []
     private var remoteBusinessShops: [Shop] = []
     private var progressShopsByBusinessId: [String: Shop] = [:]
+    private var activeOffersByBusinessId: [String: [ShopOffer]] = [:]
     
     // MARK: - Basic Helpers
     
@@ -62,6 +64,7 @@ final class ShopStore: ObservableObject {
     
     func startPublicBusinessesListener() {
         stopPublicBusinessesListener()
+        startPublicOffersListener()
         
         publicBusinessesListener = db
             .collection(businessesCollection)
@@ -96,6 +99,73 @@ final class ShopStore: ObservableObject {
     func stopPublicBusinessesListener() {
         publicBusinessesListener?.remove()
         publicBusinessesListener = nil
+    }
+    
+    // MARK: - Public Offers
+    
+    func startPublicOffersListener() {
+        stopPublicOffersListener()
+        
+        publicOffersListener = db
+            .collection("offers")
+            .whereField("isActive", isEqualTo: true)
+            .addSnapshotListener { [weak self] snapshot, error in
+                guard let self else { return }
+                
+                if let error {
+                    print("Public Offers Listener Fehler: \(error.localizedDescription)")
+                    return
+                }
+                
+                let documents = snapshot?.documents ?? []
+                var groupedOffers: [String: [ShopOffer]] = [:]
+                
+                for document in documents {
+                    let data = document.data()
+                    
+                    guard
+                        let businessId = data["businessId"] as? String,
+                        let title = data["title"] as? String,
+                        let description = data["description"] as? String,
+                        let type = data["type"] as? String,
+                        let validUntilTimestamp = data["validUntil"] as? Timestamp
+                    else {
+                        continue
+                    }
+                    
+                    let validUntil = validUntilTimestamp.dateValue()
+                    
+                    if Calendar.current.startOfDay(for: validUntil) < Calendar.current.startOfDay(for: Date()) {
+                        continue
+                    }
+                    
+                    let offer = ShopOffer(
+                        title: title,
+                        description: description,
+                        badgeText: type,
+                        validUntil: validUntil,
+                        isActive: true
+                    )
+                    
+                    groupedOffers[businessId, default: []].append(offer)
+                }
+                
+                for businessId in groupedOffers.keys {
+                    groupedOffers[businessId]?.sort {
+                        ($0.validUntil ?? Date.distantFuture) < ($1.validUntil ?? Date.distantFuture)
+                    }
+                }
+                
+                DispatchQueue.main.async {
+                    self.activeOffersByBusinessId = groupedOffers
+                    self.rebuildDisplayedShops()
+                }
+            }
+    }
+    
+    func stopPublicOffersListener() {
+        publicOffersListener?.remove()
+        publicOffersListener = nil
     }
     
     private func buildRemoteShops(from documents: [QueryDocumentSnapshot]) {
@@ -142,7 +212,11 @@ final class ShopStore: ObservableObject {
         
         group.notify(queue: .main) {
             self.remoteBusinessShops = builtShops.sorted {
-                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                if $0.favoriteCount == $1.favoriteCount {
+                    return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                }
+                
+                return $0.favoriteCount > $1.favoriteCount
             }
             
             self.rebuildDisplayedShops()
@@ -218,6 +292,26 @@ final class ShopStore: ObservableObject {
         ) ?? (progressData?["address"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         
+        let street = firstValidString(from: businessData, keys: ["street"]) ?? ""
+        let houseNumber = firstValidString(from: businessData, keys: ["houseNumber"]) ?? ""
+        let postalCode = firstValidString(from: businessData, keys: ["postalCode", "zipCode"]) ?? ""
+        let city = firstValidString(from: businessData, keys: ["city"]) ?? ""
+        let district = firstValidString(from: businessData, keys: ["district", "cityDistrict"]) ?? ""
+        let federalState = firstValidString(from: businessData, keys: ["federalState", "state"]) ?? ""
+        let country = firstValidString(from: businessData, keys: ["country"]) ?? "Deutschland"
+        
+        let structuredAddressParts = [
+            "\(street) \(houseNumber)".trimmingCharacters(in: .whitespacesAndNewlines),
+            "\(postalCode) \(city)".trimmingCharacters(in: .whitespacesAndNewlines)
+        ]
+        .filter { !$0.isEmpty }
+        
+        let finalAddress = address.isEmpty
+            ? structuredAddressParts.joined(separator: ", ")
+            : address
+        
+        let searchCityKeywords = businessData["searchCityKeywords"] as? [String] ?? []
+        
         let description = firstValidString(
             from: businessData,
             keys: [
@@ -236,6 +330,8 @@ final class ShopStore: ObservableObject {
         
         let currentStamps = progressData?["currentStamps"] as? Int ?? 0
         let availableRewards = progressData?["availableRewards"] as? Int ?? 0
+        
+        let favoriteCount = businessData["favoriteCount"] as? Int ?? 0
         
         let coverImageURL = firstValidString(
             from: businessData,
@@ -258,7 +354,7 @@ final class ShopStore: ObservableObject {
             businessId: businessId,
             name: name,
             category: cleanCategory,
-            subHeadline: "\(cleanCategory) • In deiner Nähe",
+            subHeadline: city.isEmpty ? "\(cleanCategory) • In deiner Nähe" : "\(cleanCategory) • \(city)",
             imageName: "",
             color: Color(red: 0.44, green: 0.31, blue: 0.22),
             currentStamps: currentStamps,
@@ -271,8 +367,52 @@ final class ShopStore: ObservableObject {
             description: description,
             coverImageData: nil,
             coverImageURL: coverImageURL,
-            address: address,
-            offers: [],
+            address: finalAddress,
+            street: street,
+            houseNumber: houseNumber,
+            postalCode: postalCode,
+            city: city,
+            district: district,
+            federalState: federalState,
+            country: country,
+            searchCityKeywords: searchCityKeywords,
+            phoneNumber: firstValidString(
+                from: businessData,
+                keys: [
+                    "phoneNumber",
+                    "phone",
+                    "telephone",
+                    "businessPhone"
+                ]
+            ) ?? "",
+            email: firstValidString(
+                from: businessData,
+                keys: [
+                    "email",
+                    "businessEmail",
+                    "contactEmail"
+                ]
+            ) ?? "",
+            websiteURL: firstValidString(
+                from: businessData,
+                keys: [
+                    "websiteURL",
+                    "websiteUrl",
+                    "website",
+                    "businessWebsite"
+                ]
+            ) ?? "",
+            instagramName: firstValidString(
+                from: businessData,
+                keys: [
+                    "instagramName",
+                    "instagram",
+                    "instagramURL",
+                    "instagramUrl"
+                ]
+            ) ?? "",
+            favoriteCount: favoriteCount,
+            offers: activeOffersByBusinessId[businessId] ?? [],
             stampShape: stampShape,
             logoImageURL: activeCardData["logoImageURL"] as? String,
             backgroundImageURL: activeCardData["backgroundImageURL"] as? String,
@@ -330,11 +470,22 @@ final class ShopStore: ObservableObject {
         }
         
         var merged = Array(mergedById.values).sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            if $0.favoriteCount == $1.favoriteCount {
+                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+            
+            return $0.favoriteCount > $1.favoriteCount
         }
         
         for index in merged.indices {
             merged[index].isFavorite = favoriteIDs.contains(merged[index].id)
+            
+            let businessId = merged[index].businessId?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            
+            if !businessId.isEmpty {
+                merged[index].offers = activeOffersByBusinessId[businessId] ?? []
+            }
         }
         
         shops = merged
@@ -483,8 +634,21 @@ final class ShopStore: ObservableObject {
     }
     
     func setFavorite(shopID: UUID, isFavorite: Bool) {
+        let shopBeforeChange = shop(for: shopID)
+        let wasFavorite = favoriteIDs.contains(shopID)
+        
+        if wasFavorite == isFavorite {
+            return
+        }
+        
         if let index = index(for: shopID) {
             shops[index].isFavorite = isFavorite
+            
+            if isFavorite {
+                shops[index].favoriteCount += 1
+            } else {
+                shops[index].favoriteCount = max(0, shops[index].favoriteCount - 1)
+            }
         }
         
         if isFavorite {
@@ -496,18 +660,25 @@ final class ShopStore: ObservableObject {
         rebuildDisplayedShops()
         
         saveFavoriteToFirestore(
+            shop: shopBeforeChange,
             shopID: shopID,
             isFavorite: isFavorite
         )
     }
     
-    private func saveFavoriteToFirestore(shopID: UUID, isFavorite: Bool) {
+    private func saveFavoriteToFirestore(
+        shop: Shop?,
+        shopID: UUID,
+        isFavorite: Bool
+    ) {
         guard let userId = Auth.auth().currentUser?.uid else {
             print("Kein eingeloggter User für Favorit.")
             return
         }
         
         let shopIdString = shopID.uuidString
+        let businessId = shop?.businessId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let businessName = shop?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         
         let favoriteRef = db
             .collection(usersCollection)
@@ -515,24 +686,119 @@ final class ShopStore: ObservableObject {
             .collection(favoritesCollection)
             .document(shopIdString)
         
+        let followerRef = db
+            .collection(businessesCollection)
+            .document(businessId)
+            .collection("followers")
+            .document(userId)
+        
         if isFavorite {
-            let data: [String: Any] = [
+            var favoriteData: [String: Any] = [
                 "shopId": shopIdString,
                 "isFavorite": true,
                 "createdAt": Timestamp(date: Date()),
                 "updatedAt": Timestamp(date: Date())
             ]
             
-            favoriteRef.setData(data, merge: true) { error in
+            if !businessId.isEmpty {
+                favoriteData["businessId"] = businessId
+                favoriteData["businessName"] = businessName
+            }
+            
+            favoriteRef.setData(favoriteData, merge: true) { [weak self] error in
+                guard let self else { return }
+                
                 if let error {
                     print("Favorit konnte nicht gespeichert werden: \(error.localizedDescription)")
+                    return
+                }
+                
+                guard !businessId.isEmpty else {
+                    return
+                }
+                
+                let followerData: [String: Any] = [
+                    "userId": userId,
+                    "shopId": shopIdString,
+                    "businessId": businessId,
+                    "businessName": businessName,
+                    "createdAt": Timestamp(date: Date()),
+                    "updatedAt": Timestamp(date: Date())
+                ]
+                
+                followerRef.setData(followerData, merge: true) { followerError in
+                    if let followerError {
+                        print("Follower konnte nicht gespeichert werden: \(followerError.localizedDescription)")
+                        return
+                    }
+                    
+                    self.updateBusinessFavoriteCount(
+                        businessId: businessId,
+                        increment: 1
+                    )
                 }
             }
         } else {
-            favoriteRef.delete { error in
+            favoriteRef.delete { [weak self] error in
+                guard let self else { return }
+                
                 if let error {
                     print("Favorit konnte nicht entfernt werden: \(error.localizedDescription)")
+                    return
                 }
+                
+                guard !businessId.isEmpty else {
+                    return
+                }
+                
+                followerRef.delete { followerError in
+                    if let followerError {
+                        print("Follower konnte nicht entfernt werden: \(followerError.localizedDescription)")
+                        return
+                    }
+                    
+                    self.updateBusinessFavoriteCount(
+                        businessId: businessId,
+                        increment: -1
+                    )
+                }
+            }
+        }
+    }
+    
+    private func updateBusinessFavoriteCount(
+        businessId: String,
+        increment: Int
+    ) {
+        guard !businessId.isEmpty else {
+            return
+        }
+        
+        let businessRef = db
+            .collection(businessesCollection)
+            .document(businessId)
+        
+        db.runTransaction { transaction, errorPointer in
+            do {
+                let snapshot = try transaction.getDocument(businessRef)
+                let currentCount = snapshot.data()?["favoriteCount"] as? Int ?? 0
+                let newCount = max(0, currentCount + increment)
+                
+                transaction.updateData(
+                    [
+                        "favoriteCount": newCount,
+                        "updatedAt": Timestamp(date: Date())
+                    ],
+                    forDocument: businessRef
+                )
+            } catch let error as NSError {
+                errorPointer?.pointee = error
+            }
+            
+            return nil
+        } completion: { _, error in
+            if let error {
+                print("FavoriteCount konnte nicht aktualisiert werden: \(error.localizedDescription)")
             }
         }
     }
@@ -613,6 +879,7 @@ final class ShopStore: ObservableObject {
     func stopAllListeners() {
         stopFavoritesListener()
         stopPublicBusinessesListener()
+        stopPublicOffersListener()
         stopStampProgressListener()
         stopUnreadNotificationsListener()
     }
