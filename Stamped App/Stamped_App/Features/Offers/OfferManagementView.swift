@@ -443,15 +443,6 @@ struct OfferEditorSheet: View {
     @State private var showSaveErrorAlert = false
     @State private var saveErrorText = ""
     @State private var isSaving = false
-    @State private var aiOfferIdea = ""
-    @State private var aiTone = "Modern"
-
-    @State private var generatedTitleSuggestions: [String] = []
-    @State private var generatedDescriptionSuggestions: [String] = []
-
-    @State private var isGeneratingTitle = false
-    @State private var isGeneratingDescription = false
-
     @State private var showAIGeneratorSheet = false
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
@@ -544,8 +535,13 @@ struct OfferEditorSheet: View {
         }
         .presentationDetents([.large])
         .sheet(isPresented: $showAIGeneratorSheet) {
-
-            aiGeneratorSheet
+            BusinessAIView(
+                title: "KI-Angebote",
+                accentColor: brandBrown
+            ) { suggestion in
+                title = suggestion.title
+                description = suggestion.message
+            }
         }
     }
     
@@ -598,61 +594,49 @@ struct OfferEditorSheet: View {
     
     private var detailsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            sectionHeader(icon: "text.alignleft", title: "Details")
-            
-            HStack(spacing: 10) {
+            sectionHeader(icon: "sparkles", title: "Details & KI")
 
-                Button {
-                    showAIGeneratorSheet = true
-                } label: {
-
-                    HStack(spacing: 8) {
-
-                        if isGeneratingTitle {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
+            Button {
+                showAIGeneratorSheet = true
+            } label: {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(brandBrown.opacity(0.14))
+                        .frame(width: 48, height: 48)
+                        .overlay(
                             Image(systemName: "sparkles")
-                        }
+                                .font(.system(size: 21, weight: .bold))
+                                .foregroundColor(brandBrown)
+                        )
 
-                        Text("Betreff generieren")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("KI-Vorschläge öffnen")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.primary)
+
+                        Text("Betreff + Beschreibung mit Emojis generieren")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
                     }
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(brandBrown)
-                    .cornerRadius(12)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.gray.opacity(0.55))
                 }
-
-                Button {
-                    showAIGeneratorSheet = true
-                } label: {
-
-                    HStack(spacing: 8) {
-
-                        if isGeneratingDescription {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "text.bubble.fill")
-                        }
-
-                        Text("Beschreibung generieren")
-                    }
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(brandBrown)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(brandBrown.opacity(0.12))
-                    .cornerRadius(12)
-                }
+                .padding(14)
+                .background(brandBrown.opacity(0.07))
+                .cornerRadius(18)
             }
+            .buttonStyle(.plain)
+            .disabled(isSaving)
+
             VStack(alignment: .leading, spacing: 8) {
                 Text("TITEL")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.gray)
-                
+
                 TextField("z. B. Heute doppelte Stempel", text: $title)
                     .font(.system(size: 16))
                     .padding()
@@ -664,12 +648,12 @@ struct OfferEditorSheet: View {
                     )
                     .disabled(isSaving)
             }
-            
+
             VStack(alignment: .leading, spacing: 8) {
                 Text("BESCHREIBUNG")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.gray)
-                
+
                 ZStack(alignment: .topLeading) {
                     if description.isEmpty {
                         Text("Beschreibe kurz, was Kunden erhalten.")
@@ -678,7 +662,7 @@ struct OfferEditorSheet: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 15)
                     }
-                    
+
                     TextEditor(text: $description)
                         .font(.system(size: 16))
                         .frame(minHeight: 120)
@@ -693,96 +677,10 @@ struct OfferEditorSheet: View {
                         .stroke(Color.gray.opacity(0.18), lineWidth: 1)
                 )
             }
-            if !generatedTitleSuggestions.isEmpty {
-
-                VStack(alignment: .leading, spacing: 10) {
-
-                    Text("KI-Vorschläge Titel")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.gray)
-
-                    ForEach(generatedTitleSuggestions, id: \.self) { suggestion in
-
-                        Button {
-
-                            title = suggestion
-
-                        } label: {
-
-                            HStack {
-
-                                VStack(alignment: .leading, spacing: 4) {
-
-                                    Text(suggestion)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(.primary)
-
-                                    Text("Tippen zum Übernehmen")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.gray)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .foregroundColor(brandBrown)
-                            }
-                            .padding(14)
-                            .background(Color(.systemGray6))
-                            .cornerRadius(14)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            if !generatedDescriptionSuggestions.isEmpty {
-
-                VStack(alignment: .leading, spacing: 10) {
-
-                    Text("KI-Vorschläge Beschreibung")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.gray)
-
-                    ForEach(generatedDescriptionSuggestions, id: \.self) { suggestion in
-
-                        Button {
-
-                            description = suggestion
-
-                        } label: {
-
-                            HStack(alignment: .top) {
-
-                                VStack(alignment: .leading, spacing: 4) {
-
-                                    Text(suggestion)
-                                        .font(.system(size: 14))
-                                        .foregroundColor(.primary)
-                                        .multilineTextAlignment(.leading)
-
-                                    Text("Tippen zum Übernehmen")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.gray)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .foregroundColor(brandBrown)
-                            }
-                            .padding(14)
-                            .background(Color(.systemGray6))
-                            .cornerRadius(14)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
         }
         .offerCardStyle()
     }
-    
+
     private var validitySection: some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionHeader(icon: "calendar.badge.clock", title: "Gültigkeit")
@@ -915,104 +813,6 @@ struct OfferEditorSheet: View {
             }
         }
     }
-
-    private var aiGeneratorSheet: some View {
-
-    NavigationStack {
-
-        ScrollView {
-
-            VStack(spacing: 20) {
-
-                VStack(alignment: .leading, spacing: 10) {
-
-                    Text("Was für ein Angebot ist geplant?")
-                        .font(.system(size: 16, weight: .bold))
-
-                    TextField(
-                        "z. B. Sommeraktion für Kaffee",
-                        text: $aiOfferIdea
-                    )
-                    .padding()
-                    .background(Color(.systemGray6))
-                    .cornerRadius(14)
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-
-                    Text("Tonart")
-                        .font(.system(size: 16, weight: .bold))
-
-                    Picker("Ton", selection: $aiTone) {
-
-                        Text("Modern").tag("Modern")
-                        Text("Luxus").tag("Luxus")
-                        Text("Freundlich").tag("Freundlich")
-                        Text("Jung").tag("Jung")
-                        Text("Premium").tag("Premium")
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Button {
-
-                    generateAISuggestions()
-
-                } label: {
-
-                    HStack {
-
-                        Image(systemName: "sparkles")
-
-                        Text("3 KI-Vorschläge generieren")
-                    }
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(brandBrown)
-                    .cornerRadius(16)
-                }
-            }
-            .padding(20)
-        }
-        .navigationTitle("KI-Angebote")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private func generateAISuggestions() {
-
-    isGeneratingTitle = true
-    isGeneratingDescription = true
-
-    let idea = aiOfferIdea.isEmpty
-        ? "Spezialangebot"
-        : aiOfferIdea
-
-    generatedTitleSuggestions = [
-
-        "\(idea) nur heute",
-        "\(idea) exklusiv sichern",
-        "\(idea) für kurze Zeit"
-    ]
-
-    generatedDescriptionSuggestions = [
-
-        "Entdecke jetzt unser \(idea.lowercased()) und sichere dir exklusive Vorteile.",
-
-        "Nur für kurze Zeit verfügbar: \(idea.lowercased()) mit besonderen Extras für unsere Kunden.",
-
-        "Jetzt vorbeikommen und von unserem \(idea.lowercased()) profitieren."
-    ]
-
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-
-        isGeneratingTitle = false
-        isGeneratingDescription = false
-    }
-}
-
 }
 
 // MARK: - Offer Planning Service

@@ -12,6 +12,10 @@ struct MainContainerView: View {
     @State private var showScanner = false
     @State private var businessSyncError: String? = nil
     
+    private var isBusinessNavigation: Bool {
+        authVM.accountType == .business || authVM.accountType == .employee
+    }
+    
     private var centerButtonIcon: String {
         if authVM.canScanCustomers {
             return businessStore.canUseBusinessFeatures ? "qrcode.viewfinder" : "lock.fill"
@@ -38,7 +42,8 @@ struct MainContainerView: View {
                 centerIcon: centerButtonIcon,
                 centerAction: handleCenterButtonTap,
                 centerButtonDisabled: !canOpenCenterAction,
-                unreadNotificationsCount: shopStore.unreadNotificationsCount
+                unreadNotificationsCount: shopStore.unreadNotificationsCount,
+                isBusinessMode: isBusinessNavigation
             )
         }
         .edgesIgnoringSafeArea(.bottom)
@@ -83,8 +88,16 @@ struct MainContainerView: View {
                 .environmentObject(shopStore)
             
         case 1:
-            StampsView(shops: $shopStore.shops)
-                .environmentObject(shopStore)
+            if isBusinessNavigation {
+                NavigationStack {
+                    BusinessDashboardView()
+                        .environmentObject(authVM)
+                        .environmentObject(businessStore)
+                }
+            } else {
+                StampsView(shops: $shopStore.shops)
+                    .environmentObject(shopStore)
+            }
             
         case 2:
             MitteilungenView(shops: shopStore.shops)
@@ -196,8 +209,21 @@ struct CustomTabBar: View {
     let centerAction: () -> Void
     var centerButtonDisabled: Bool = false
     var unreadNotificationsCount: Int = 0
+    var isBusinessMode: Bool = false
     
     private let activeColor = Color(red: 0.44, green: 0.31, blue: 0.22)
+    
+    private var secondTabIcon: String {
+        isBusinessMode ? "building.2" : "ticket"
+    }
+    
+    private var secondTabSelectedIcon: String {
+        isBusinessMode ? "building.2.fill" : "ticket.fill"
+    }
+    
+    private var secondTabLabel: String {
+        isBusinessMode ? "Geschäft" : "Stempel"
+    }
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -213,9 +239,9 @@ struct CustomTabBar: View {
                 }
                 
                 TabItem(
-                    icon: "ticket",
-                    selectedIcon: "ticket.fill",
-                    label: "Stempel",
+                    icon: secondTabIcon,
+                    selectedIcon: secondTabSelectedIcon,
+                    label: secondTabLabel,
                     isSelected: selectedTab == 1,
                     badgeCount: 0
                 ) {

@@ -50,7 +50,18 @@ struct BusinessFollowersView: View {
                     } else {
                         VStack(spacing: 12) {
                             ForEach(filteredFollowers) { follower in
-                                BusinessFollowerRow(follower: follower)
+                                
+                                NavigationLink(
+                                    destination:
+                                        BusinessFollowerDetailView(
+                                            follower: follower
+                                        )
+                                        .environmentObject(businessStore)
+                                        .environmentObject(authVM)
+                                ) {
+                                    BusinessFollowerRow(follower: follower)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -341,5 +352,231 @@ struct BusinessFollower: Identifiable {
         formatter.locale = Locale(identifier: "de_DE")
         formatter.dateStyle = .medium
         return formatter.string(from: followedAt)
+    }
+}
+
+// MARK: - Detail View
+
+struct BusinessFollowerDetailView: View {
+    
+    let follower: BusinessFollower
+    
+    @EnvironmentObject var businessStore: BusinessStore
+    @EnvironmentObject var authVM: AuthViewModel
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var customMessage = ""
+    @State private var isSending = false
+    @State private var successMessage: String? = nil
+    @State private var errorMessage: String? = nil
+    
+    private let db = Firestore.firestore()
+    
+    private let brandBrown =
+    Color(red: 0.45, green: 0.31, blue: 0.22)
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                
+                // HEADER
+                
+                VStack(spacing: 14) {
+                    Circle()
+                        .fill(brandBrown.opacity(0.15))
+                        .frame(width: 100, height: 100)
+                        .overlay(
+                            Text(follower.initials)
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundColor(brandBrown)
+                        )
+                    
+                    Text(follower.customerName)
+                        .font(.system(size: 28, weight: .bold))
+                    
+                    Text(
+                        follower.customerEmail.isEmpty
+                        ? "Keine E-Mail"
+                        : follower.customerEmail
+                    )
+                    .foregroundColor(.secondary)
+                }
+                .padding(.top, 20)
+                
+                // INFO
+                
+                VStack(spacing: 14) {
+                    
+                    infoRow(
+                        icon: "calendar",
+                        title: "Follower seit",
+                        value: follower.followedAtText
+                    )
+                    
+                    infoRow(
+                        icon: "heart.fill",
+                        title: "Status",
+                        value: "Follower"
+                    )
+                    
+                    infoRow(
+                        icon: "gift.fill",
+                        title: "Stammkunde",
+                        value: "Noch keine Daten"
+                    )
+                }
+                .padding(18)
+                .background(Color.white)
+                .cornerRadius(22)
+                
+                // PUSH
+                
+                VStack(alignment: .leading, spacing: 16) {
+                    
+                    Text("Individuelle Push-Nachricht")
+                        .font(.system(size: 20, weight: .bold))
+                    
+                    TextEditor(text: $customMessage)
+                        .frame(height: 140)
+                        .padding(10)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(16)
+                    
+                    Button(action: {
+                        sendPush()
+                    }) {
+                        HStack {
+                            if isSending {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "paperplane.fill")
+                            }
+                            
+                            Text(
+                                isSending
+                                ? "Wird gesendet..."
+                                : "Push senden"
+                            )
+                            .fontWeight(.bold)
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(brandBrown)
+                        .cornerRadius(18)
+                    }
+                    .disabled(
+                        customMessage.trimmingCharacters(
+                            in: .whitespacesAndNewlines
+                        ).isEmpty || isSending
+                    )
+                    
+                    if let successMessage {
+                        Text(successMessage)
+                            .foregroundColor(.green)
+                            .fontWeight(.semibold)
+                    }
+                    
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .foregroundColor(.red)
+                            .fontWeight(.semibold)
+                    }
+                }
+                .padding(20)
+                .background(Color.white)
+                .cornerRadius(22)
+            }
+            .padding()
+        }
+        .background(Color(.systemGray6))
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: {
+                    dismiss()
+                }) {
+                    Image(systemName: "arrow.left")
+                        .foregroundColor(.black)
+                }
+            }
+        }
+    }
+    
+    // MARK: - SEND PUSH
+    
+    private func sendPush() {
+        
+        let cleanMessage =
+        customMessage.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        
+        guard !cleanMessage.isEmpty else {
+            return
+        }
+        
+        isSending = true
+        successMessage = nil
+        errorMessage = nil
+        
+        db.collection("users")
+            .document(follower.userId)
+            .collection("notifications")
+            .addDocument(data: [
+                "type": "customBusinessPush",
+                "title": "Nachricht von \(follower.businessName)",
+                "message": cleanMessage,
+                "businessId": follower.businessId,
+                "createdAt": FieldValue.serverTimestamp(),
+                "isRead": false,
+            ]) { error in
+                
+                DispatchQueue.main.async {
+                    
+                    isSending = false
+                    
+                    if let error {
+                        errorMessage =
+                        error.localizedDescription
+                        
+                        return
+                    }
+                    
+                    successMessage =
+                    "Push erfolgreich gesendet."
+                    
+                    customMessage = ""
+                }
+            }
+    }
+    
+    // MARK: - INFO ROW
+    
+    private func infoRow(
+        icon: String,
+        title: String,
+        value: String
+    ) -> some View {
+        
+        HStack(spacing: 14) {
+            
+            Image(systemName: icon)
+                .foregroundColor(brandBrown)
+                .frame(width: 26)
+            
+            VStack(alignment: .leading, spacing: 3) {
+                
+                Text(title)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                
+                Text(value)
+                    .font(.system(size: 16, weight: .bold))
+            }
+            
+            Spacer()
+        }
     }
 }

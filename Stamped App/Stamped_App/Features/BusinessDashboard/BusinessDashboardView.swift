@@ -692,7 +692,7 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
                 NavigationLink(destination: OfferManagementView().environmentObject(businessStore)) {
                     ManagementCard(
                         icon: "megaphone.fill",
@@ -702,7 +702,7 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
                 NavigationLink(
                     destination: PushCampaignsView()
                         .environmentObject(businessStore)
@@ -716,7 +716,21 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
+                NavigationLink(
+                    destination: CustomerListView()
+                        .environmentObject(businessStore)
+                        .environmentObject(authVM)
+                ) {
+                    ManagementCard(
+                        icon: "person.3.fill",
+                        color: .green,
+                        title: "Kundenliste",
+                        subtitle: "\(activeCustomersCount) aktive Kunden"
+                    )
+                }
+                .buttonStyle(.plain)
+
                 NavigationLink(
                     destination: BusinessProfileEditView()
                         .environmentObject(businessStore)
@@ -730,7 +744,7 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
                 NavigationLink(
                     destination: BusinessFollowersView()
                         .environmentObject(businessStore)
@@ -744,7 +758,7 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
                 NavigationLink(
                     destination: AutomationSettingsView()
                         .environmentObject(businessStore)
@@ -758,7 +772,7 @@ struct BusinessDashboardView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                
+
                 NavigationLink(destination: EmployeeManagementView().environmentObject(businessStore).environmentObject(authVM)) {
                     ManagementCard(
                         icon: "person.badge.plus.fill",
@@ -769,7 +783,7 @@ struct BusinessDashboardView: View {
                 }
                 .buttonStyle(.plain)
             }
-            
+
             Button(action: openScannerIfAllowed) {
                 ManagementWideCard(
                     icon: "qrcode.viewfinder",

@@ -42,11 +42,8 @@ class AppDelegate: NSObject,
 
         FirebaseApp.configure()
 
-        // ========================================
-        // PUSH ERLAUBNIS
-        // ========================================
-
         UNUserNotificationCenter.current().delegate = self
+        Messaging.messaging().delegate = self
 
         let options: UNAuthorizationOptions = [
             .alert,
@@ -55,8 +52,7 @@ class AppDelegate: NSObject,
         ]
 
         UNUserNotificationCenter.current()
-            .requestAuthorization(options: options) {
-                granted, error in
+            .requestAuthorization(options: options) { granted, error in
 
                 if let error = error {
                     print("❌ Push Fehler:")
@@ -66,63 +62,37 @@ class AppDelegate: NSObject,
 
                 print("✅ Push erlaubt: \(granted)")
 
-                guard let uid = Auth.auth().currentUser?.uid else {
-                    print("❌ Kein User eingeloggt")
-                    return
+                DispatchQueue.main.async {
+                    application.registerForRemoteNotifications()
                 }
 
-                Firestore.firestore()
-                    .collection("users")
-                    .document(uid)
-                    .setData([
-                        "pushNotifications": granted,
-                    ], merge: true)
-
-                print("✅ Push Einstellung gespeichert")
+                self.savePushSetting(granted)
             }
-
-        application.registerForRemoteNotifications()
-
-        Messaging.messaging().delegate = self
-
-        // ========================================
-        // MANUELLER FCM TOKEN
-        // ========================================
-
-        Messaging.messaging().token { token, error in
-
-            if let error = error {
-                print("❌ FCM Fehler:")
-                print(error)
-                return
-            }
-
-            guard let token = token else {
-                print("❌ Kein Token")
-                return
-            }
-
-            print("🔥 MANUELLER FCM TOKEN:")
-            print(token)
-
-            guard let uid = Auth.auth().currentUser?.uid else {
-                print("❌ Kein User eingeloggt")
-                return
-            }
-
-            let db = Firestore.firestore()
-
-            db
-                .collection("users")
-                .document(uid)
-                .setData([
-                    "fcmTokens": FieldValue.arrayUnion([token]),
-                ], merge: true)
-
-            print("✅ Token gespeichert")
-        }
 
         return true
+    }
+
+    // ========================================
+    // APNS TOKEN
+    // ========================================
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Messaging.messaging().apnsToken = deviceToken
+
+        print("✅ APNS Token gesetzt")
+
+        fetchAndSaveFCMToken()
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        print("❌ APNS Registrierung fehlgeschlagen:")
+        print(error.localizedDescription)
     }
 
     // ========================================
@@ -133,29 +103,79 @@ class AppDelegate: NSObject,
         _ messaging: Messaging,
         didReceiveRegistrationToken fcmToken: String?
     ) {
-
         guard let token = fcmToken else {
             return
         }
 
-        print("🔥 FCM TOKEN:")
+        print("🔥 FCM TOKEN AUTOMATISCH:")
         print(token)
 
+        saveFCMToken(token)
+    }
+
+    // ========================================
+    // TOKEN LADEN NACH APNS
+    // ========================================
+
+    private func fetchAndSaveFCMToken() {
+        Messaging.messaging().token { token, error in
+
+            if let error = error {
+                print("❌ FCM Fehler nach APNS:")
+                print(error)
+                return
+            }
+
+            guard let token = token else {
+                print("❌ Kein FCM Token nach APNS")
+                return
+            }
+
+            print("🔥 FCM TOKEN NACH APNS:")
+            print(token)
+
+            self.saveFCMToken(token)
+        }
+    }
+
+    // ========================================
+    // PUSH EINSTELLUNG SPEICHERN
+    // ========================================
+
+    private func savePushSetting(_ granted: Bool) {
         guard let uid = Auth.auth().currentUser?.uid else {
             print("❌ Kein User eingeloggt")
             return
         }
 
-        let db = Firestore.firestore()
+        Firestore.firestore()
+            .collection("users")
+            .document(uid)
+            .setData([
+                "pushNotifications": granted,
+            ], merge: true)
 
-        db
+        print("✅ Push Einstellung gespeichert")
+    }
+
+    // ========================================
+    // FCM TOKEN SPEICHERN
+    // ========================================
+
+    private func saveFCMToken(_ token: String) {
+        guard let uid = Auth.auth().currentUser?.uid else {
+            print("❌ Kein User eingeloggt")
+            return
+        }
+
+        Firestore.firestore()
             .collection("users")
             .document(uid)
             .setData([
                 "fcmTokens": FieldValue.arrayUnion([token]),
             ], merge: true)
 
-        print("✅ Token gespeichert")
+        print("✅ FCM Token gespeichert")
     }
 
     // ========================================
@@ -168,7 +188,6 @@ class AppDelegate: NSObject,
         withCompletionHandler completionHandler:
         @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-
         completionHandler([
             .banner,
             .sound,

@@ -20,16 +20,33 @@ struct AutomationSettingsView: View {
     @State private var quietHoursEnabled = true
     @State private var quietHoursStart = "22:00"
     @State private var quietHoursEnd = "06:00"
+    @State private var birthdayAutomationEnabled = true
     
-    @State private var inactive14Message = "Hallo {name}, wir vermissen dich! Komm bald wieder vorbei und sammle weiter Stempel."
-    @State private var inactive28Message = "Hallo {name}, es ist schon eine Weile her. Schau mal wieder bei uns vorbei."
-    @State private var offerEndingSoonMessage = "Hallo {name}, unser Angebot endet bald. Sichere es dir noch rechtzeitig."
-    @State private var offerEndedMessage = "Hallo {name}, unser Angebot ist beendet. Schau bald wieder rein für neue Aktionen."
+    @State private var birthdayMessage =
+    "Hallo {name}, alles Gute zum Geburtstag! 🎉"
+    
+    @State private var birthdayGift =
+    "Gratis Burger"
+    
+    @State private var inactive14Message =
+    "Hallo {name}, wir vermissen dich! Komm bald wieder vorbei und sammle weiter Stempel."
+    
+    @State private var inactive28Message =
+    "Hallo {name}, es ist schon eine Weile her. Schau mal wieder bei uns vorbei."
+    
+    @State private var offerEndingSoonMessage =
+    "Hallo {name}, unser Angebot endet bald. Sichere es dir noch rechtzeitig."
+    
+    @State private var offerEndedMessage =
+    "Hallo {name}, unser Angebot ist beendet. Schau bald wieder rein für neue Aktionen."
     
     @State private var isLoading = false
     @State private var isSaving = false
     @State private var errorMessage: String? = nil
     @State private var savedMessage: String? = nil
+    
+    @State private var showAI = false
+    @State private var aiTarget = ""
     
     private let db = Firestore.firestore()
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
@@ -54,6 +71,8 @@ struct AutomationSettingsView: View {
                     
                     offerAutomationCard
                     
+                    birthdayAutomationCard
+                    
                     quietHoursCard
                     
                     saveButton
@@ -68,6 +87,14 @@ struct AutomationSettingsView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             loadSettings()
+        }
+        .sheet(isPresented: $showAI) {
+            BusinessAIView(
+                title: "KI Automationen",
+                accentColor: brandBrown
+            ) { suggestion in
+                applyAISuggestion(suggestion)
+            }
         }
     }
     
@@ -116,7 +143,7 @@ struct AutomationSettingsView: View {
                     Text("Automatische Benachrichtigungen")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                     
-                    Text("Lege fest, welche Nachrichten später automatisch an Kundengruppen gesendet werden.")
+                    Text("Lege fest, welche Nachrichten automatisch an Kundengruppen gesendet werden.")
                         .font(.system(size: 14))
                         .foregroundColor(.secondary)
                         .lineSpacing(3)
@@ -124,16 +151,16 @@ struct AutomationSettingsView: View {
             }
             
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "info.circle.fill")
-                    .foregroundColor(.orange)
+                Image(systemName: "sparkles")
+                    .foregroundColor(brandBrown)
                 
-                Text("Die Einstellungen werden jetzt gespeichert. Der echte automatische Versand läuft später über Cloud Functions und FCM/APNs.")
+                Text("Nutze KI, um professionelle Texte mit Emojis und persönlicher Ansprache zu erstellen.")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
                     .lineSpacing(3)
             }
             .padding(12)
-            .background(Color.orange.opacity(0.08))
+            .background(brandBrown.opacity(0.08))
             .cornerRadius(14)
         }
         .automationCardStyle()
@@ -152,10 +179,16 @@ struct AutomationSettingsView: View {
                 isOn: $inactive14Enabled
             )
             
-            messageEditor(
-                title: "Nachricht für 14 Tage",
-                text: $inactive14Message
-            )
+            VStack(spacing: 12) {
+                messageEditor(
+                    title: "Nachricht für 14 Tage",
+                    text: $inactive14Message
+                )
+                
+                aiButton {
+                    openAI(for: "inactive14")
+                }
+            }
             .disabled(!inactive14Enabled)
             .opacity(inactive14Enabled ? 1 : 0.45)
             
@@ -167,10 +200,16 @@ struct AutomationSettingsView: View {
                 isOn: $inactive28Enabled
             )
             
-            messageEditor(
-                title: "Nachricht für 28 Tage",
-                text: $inactive28Message
-            )
+            VStack(spacing: 12) {
+                messageEditor(
+                    title: "Nachricht für 28 Tage",
+                    text: $inactive28Message
+                )
+                
+                aiButton {
+                    openAI(for: "inactive28")
+                }
+            }
             .disabled(!inactive28Enabled)
             .opacity(inactive28Enabled ? 1 : 0.45)
         }
@@ -190,10 +229,16 @@ struct AutomationSettingsView: View {
                 isOn: $offerEndingSoonEnabled
             )
             
-            messageEditor(
-                title: "Nachricht: endet bald",
-                text: $offerEndingSoonMessage
-            )
+            VStack(spacing: 12) {
+                messageEditor(
+                    title: "Nachricht: endet bald",
+                    text: $offerEndingSoonMessage
+                )
+                
+                aiButton {
+                    openAI(for: "offerEndingSoon")
+                }
+            }
             .disabled(!offerEndingSoonEnabled)
             .opacity(offerEndingSoonEnabled ? 1 : 0.45)
             
@@ -205,12 +250,73 @@ struct AutomationSettingsView: View {
                 isOn: $offerEndedEnabled
             )
             
-            messageEditor(
-                title: "Nachricht: beendet",
-                text: $offerEndedMessage
-            )
+            VStack(spacing: 12) {
+                messageEditor(
+                    title: "Nachricht: beendet",
+                    text: $offerEndedMessage
+                )
+                
+                aiButton {
+                    openAI(for: "offerEnded")
+                }
+            }
             .disabled(!offerEndedEnabled)
             .opacity(offerEndedEnabled ? 1 : 0.45)
+        }
+        .automationCardStyle()
+    }
+    
+    private var birthdayAutomationCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            sectionHeader(
+                icon: "birthday.cake.fill",
+                title: "Geburtstage"
+            )
+            
+            automationToggle(
+                title: "Geburtstags-Automation",
+                subtitle: "Kunden automatisch am Geburtstag benachrichtigen.",
+                isOn: $birthdayAutomationEnabled
+            )
+            
+            VStack(alignment: .leading, spacing: 8) {
+                Text("NACHRICHT")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.gray)
+                
+                TextEditor(text: $birthdayMessage)
+                    .frame(height: 110)
+                    .padding(10)
+                    .scrollContentBackground(.hidden)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(14)
+                
+                Text("Nutze {name} für den Kundennamen.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                
+                aiButton {
+                    openAI(for: "birthday")
+                }
+            }
+            .disabled(!birthdayAutomationEnabled)
+            .opacity(birthdayAutomationEnabled ? 1 : 0.45)
+            
+            VStack(alignment: .leading, spacing: 8) {
+                Text("GESCHENK")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.gray)
+                
+                TextField(
+                    "z. B. Gratis Burger",
+                    text: $birthdayGift
+                )
+                .padding(14)
+                .background(Color(.systemGray6))
+                .cornerRadius(14)
+            }
+            .disabled(!birthdayAutomationEnabled)
+            .opacity(birthdayAutomationEnabled ? 1 : 0.45)
         }
         .automationCardStyle()
     }
@@ -325,11 +431,29 @@ struct AutomationSettingsView: View {
                 Image(systemName: "person.fill")
                     .font(.system(size: 11, weight: .bold))
                 
-                Text("Nutze {name}, um Kunden später persönlich anzusprechen.")
+                Text("Nutze {name}, um Kunden persönlich anzusprechen.")
                     .font(.system(size: 11, weight: .semibold))
             }
             .foregroundColor(brandBrown.opacity(0.85))
         }
+    }
+    
+    private func aiButton(
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                Text("KI Vorschläge")
+            }
+            .font(.system(size: 14, weight: .bold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(brandBrown)
+            .cornerRadius(14)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     
     private func quietHourField(
@@ -347,6 +471,38 @@ struct AutomationSettingsView: View {
                 .background(Color(.systemGray6).opacity(0.75))
                 .cornerRadius(12)
                 .keyboardType(.numbersAndPunctuation)
+        }
+    }
+    
+    private func openAI(for target: String) {
+        aiTarget = target
+        showAI = true
+    }
+    
+    private func applyAISuggestion(
+        _ suggestion: AIContentSuggestion
+    ) {
+        switch aiTarget {
+        case "inactive14":
+            inactive14Message = suggestion.message
+            
+        case "inactive28":
+            inactive28Message = suggestion.message
+            
+        case "offerEndingSoon":
+            offerEndingSoonMessage = suggestion.message
+            
+        case "offerEnded":
+            offerEndedMessage = suggestion.message
+            
+        case "birthday":
+            birthdayMessage = suggestion.message
+            if birthdayGift.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                birthdayGift = "Gratis Überraschung 🎁"
+            }
+            
+        default:
+            break
         }
     }
     
@@ -390,6 +546,15 @@ struct AutomationSettingsView: View {
                     inactive28Message = data["inactive28Message"] as? String ?? inactive28Message
                     offerEndingSoonMessage = data["offerEndingSoonMessage"] as? String ?? offerEndingSoonMessage
                     offerEndedMessage = data["offerEndedMessage"] as? String ?? offerEndedMessage
+                    
+                    birthdayAutomationEnabled =
+                    data["birthdayAutomationEnabled"] as? Bool ?? true
+                    
+                    birthdayMessage =
+                    data["birthdayMessage"] as? String ?? birthdayMessage
+                    
+                    birthdayGift =
+                    data["birthdayGift"] as? String ?? birthdayGift
                 }
             }
     }
@@ -423,6 +588,9 @@ struct AutomationSettingsView: View {
                 "inactive28Message": inactive28Message,
                 "offerEndingSoonMessage": offerEndingSoonMessage,
                 "offerEndedMessage": offerEndedMessage,
+                "birthdayAutomationEnabled": birthdayAutomationEnabled,
+                "birthdayMessage": birthdayMessage,
+                "birthdayGift": birthdayGift,
                 "updatedAt": Timestamp(date: Date())
             ], merge: true) { error in
                 DispatchQueue.main.async {

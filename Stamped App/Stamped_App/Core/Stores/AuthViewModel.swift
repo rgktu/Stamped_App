@@ -36,6 +36,9 @@ final class AuthViewModel: ObservableObject {
     @Published var fullName = ""
     @Published var phoneNumber = ""
     @Published var profileImageData: Data? = nil
+    @Published var birthDate = Date()
+
+    @Published var preferredNotificationHour = 15
     
     @Published var businessId: String? = nil
     
@@ -489,7 +492,9 @@ final class AuthViewModel: ObservableObject {
                 fullName: cleanName,
                 email: cleanEmail,
                 accountType: "undecided",
-                businessUserRole: "admin"
+                businessUserRole: "admin",
+                birthDate: self.birthDate,
+                preferredNotificationHour: self.preferredNotificationHour
             ) { [weak self] userDocumentError in
                 guard let self else { return }
                 

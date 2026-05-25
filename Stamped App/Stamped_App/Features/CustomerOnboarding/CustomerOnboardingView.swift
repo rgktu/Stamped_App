@@ -16,6 +16,7 @@ struct CustomerOnboardingView: View {
     @State private var selectedInterest: String = "Alle"
     @State private var distanceRadius: Double = 5
     @State private var wantsNotifications = true
+    @State private var preferredHour = 15
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
@@ -323,6 +324,25 @@ struct CustomerOnboardingView: View {
                 Toggle("", isOn: $wantsNotifications)
                     .labelsHidden()
                     .tint(brandBrown)
+                if wantsNotifications {
+
+                    VStack(alignment: .leading, spacing: 10) {
+
+                        Text("Bevorzugte Uhrzeit")
+                            .font(.system(size: 14, weight: .bold))
+
+                        Text("Benachrichtigungen nur zwischen 06:00 und 22:00 Uhr.")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+
+                        Stepper(
+                            "\(preferredHour):00 Uhr",
+                            value: $preferredHour,
+                            in: 6...22
+                        )
+                    }
+                    .padding(.top, 10)
+                }
             }
             
             Text("Die echte Push-Berechtigung verbinden wir später mit dem Backend und Apple Push Notifications.")
@@ -393,6 +413,10 @@ struct CustomerOnboardingView: View {
         storedCustomerInterest = selectedInterest
         storedDistanceRadius = Int(distanceRadius)
         storedWantsNotifications = wantsNotifications
+        UserDefaults.standard.set(
+            preferredHour,
+            forKey: "preferred_notification_hour"
+        )
         
         customerOnboardingCompleted = true
         selectedMainTab = 0

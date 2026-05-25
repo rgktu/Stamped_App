@@ -83,6 +83,18 @@ struct RegisterView: View {
                     text: $vm.password,
                     isSecure: true
                 )
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text("Geburtsdatum")
+                        .font(.system(size: 14, weight: .semibold))
+
+                    DatePicker(
+                        "",
+                        selection: $vm.birthDate,
+                        displayedComponents: .date
+                    )
+                    .datePickerStyle(.compact)
+                }
             }
             .disabled(vm.isLoading)
             
