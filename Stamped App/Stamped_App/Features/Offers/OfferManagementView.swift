@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseFirestore
 
 struct OfferManagementView: View {
     @EnvironmentObject var businessStore: BusinessStore
@@ -430,17 +431,32 @@ struct OfferEditorSheet: View {
     @State private var title: String
     @State private var description: String
     @State private var selectedType: BusinessOfferType
+    @State private var startsAt: Date
     @State private var validUntil: Date
     @State private var isActive: Bool
+    @State private var notifyOnCreate: Bool
+    @State private var notifyBeforeEnd: Bool
+    @State private var notifyAtEnd: Bool
     
     @State private var showValidationAlert = false
     @State private var showBusinessIdAlert = false
     @State private var showSaveErrorAlert = false
     @State private var saveErrorText = ""
     @State private var isSaving = false
+    @State private var aiOfferIdea = ""
+    @State private var aiTone = "Modern"
+
+    @State private var generatedTitleSuggestions: [String] = []
+    @State private var generatedDescriptionSuggestions: [String] = []
+
+    @State private var isGeneratingTitle = false
+    @State private var isGeneratingDescription = false
+
+    @State private var showAIGeneratorSheet = false
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     private let offersService = OffersService()
+    private let planningService = OfferPlanningService()
     
     private var isEditing: Bool {
         existingOffer != nil
@@ -467,13 +483,16 @@ struct OfferEditorSheet: View {
         
         _title = State(initialValue: existingOffer?.title ?? "")
         _description = State(initialValue: existingOffer?.description ?? "")
+        let defaultStart = Date()
+        let defaultEnd = Calendar.current.date(byAdding: .day, value: 7, to: defaultStart) ?? defaultStart
+
         _selectedType = State(initialValue: existingOffer?.type ?? .doubleStamps)
-        _validUntil = State(
-            initialValue: existingOffer?.validUntil ??
-            Calendar.current.date(byAdding: .day, value: 7, to: Date()) ??
-            Date()
-        )
+        _startsAt = State(initialValue: existingOffer?.createdAt ?? defaultStart)
+        _validUntil = State(initialValue: existingOffer?.validUntil ?? defaultEnd)
         _isActive = State(initialValue: existingOffer?.isActive ?? true)
+        _notifyOnCreate = State(initialValue: existingOffer == nil)
+        _notifyBeforeEnd = State(initialValue: true)
+        _notifyAtEnd = State(initialValue: false)
     }
     
     var body: some View {
@@ -524,6 +543,10 @@ struct OfferEditorSheet: View {
             }
         }
         .presentationDetents([.large])
+        .sheet(isPresented: $showAIGeneratorSheet) {
+
+            aiGeneratorSheet
+        }
     }
     
     private var typeSection: some View {
@@ -577,6 +600,54 @@ struct OfferEditorSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             sectionHeader(icon: "text.alignleft", title: "Details")
             
+            HStack(spacing: 10) {
+
+                Button {
+                    showAIGeneratorSheet = true
+                } label: {
+
+                    HStack(spacing: 8) {
+
+                        if isGeneratingTitle {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "sparkles")
+                        }
+
+                        Text("Betreff generieren")
+                    }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(brandBrown)
+                    .cornerRadius(12)
+                }
+
+                Button {
+                    showAIGeneratorSheet = true
+                } label: {
+
+                    HStack(spacing: 8) {
+
+                        if isGeneratingDescription {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "text.bubble.fill")
+                        }
+
+                        Text("Beschreibung generieren")
+                    }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(brandBrown)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(brandBrown.opacity(0.12))
+                    .cornerRadius(12)
+                }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("TITEL")
                     .font(.system(size: 11, weight: .bold))
@@ -621,6 +692,92 @@ struct OfferEditorSheet: View {
                     RoundedRectangle(cornerRadius: 14)
                         .stroke(Color.gray.opacity(0.18), lineWidth: 1)
                 )
+            }
+            if !generatedTitleSuggestions.isEmpty {
+
+                VStack(alignment: .leading, spacing: 10) {
+
+                    Text("KI-Vorschläge Titel")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.gray)
+
+                    ForEach(generatedTitleSuggestions, id: \.self) { suggestion in
+
+                        Button {
+
+                            title = suggestion
+
+                        } label: {
+
+                            HStack {
+
+                                VStack(alignment: .leading, spacing: 4) {
+
+                                    Text(suggestion)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(.primary)
+
+                                    Text("Tippen zum Übernehmen")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.gray)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundColor(brandBrown)
+                            }
+                            .padding(14)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if !generatedDescriptionSuggestions.isEmpty {
+
+                VStack(alignment: .leading, spacing: 10) {
+
+                    Text("KI-Vorschläge Beschreibung")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.gray)
+
+                    ForEach(generatedDescriptionSuggestions, id: \.self) { suggestion in
+
+                        Button {
+
+                            description = suggestion
+
+                        } label: {
+
+                            HStack(alignment: .top) {
+
+                                VStack(alignment: .leading, spacing: 4) {
+
+                                    Text(suggestion)
+                                        .font(.system(size: 14))
+                                        .foregroundColor(.primary)
+                                        .multilineTextAlignment(.leading)
+
+                                    Text("Tippen zum Übernehmen")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.gray)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundColor(brandBrown)
+                            }
+                            .padding(14)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
         .offerCardStyle()
@@ -758,7 +915,241 @@ struct OfferEditorSheet: View {
             }
         }
     }
+
+    private var aiGeneratorSheet: some View {
+
+    NavigationStack {
+
+        ScrollView {
+
+            VStack(spacing: 20) {
+
+                VStack(alignment: .leading, spacing: 10) {
+
+                    Text("Was für ein Angebot ist geplant?")
+                        .font(.system(size: 16, weight: .bold))
+
+                    TextField(
+                        "z. B. Sommeraktion für Kaffee",
+                        text: $aiOfferIdea
+                    )
+                    .padding()
+                    .background(Color(.systemGray6))
+                    .cornerRadius(14)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+
+                    Text("Tonart")
+                        .font(.system(size: 16, weight: .bold))
+
+                    Picker("Ton", selection: $aiTone) {
+
+                        Text("Modern").tag("Modern")
+                        Text("Luxus").tag("Luxus")
+                        Text("Freundlich").tag("Freundlich")
+                        Text("Jung").tag("Jung")
+                        Text("Premium").tag("Premium")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Button {
+
+                    generateAISuggestions()
+
+                } label: {
+
+                    HStack {
+
+                        Image(systemName: "sparkles")
+
+                        Text("3 KI-Vorschläge generieren")
+                    }
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(brandBrown)
+                    .cornerRadius(16)
+                }
+            }
+            .padding(20)
+        }
+        .navigationTitle("KI-Angebote")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 }
+
+private func generateAISuggestions() {
+
+    isGeneratingTitle = true
+    isGeneratingDescription = true
+
+    let idea = aiOfferIdea.isEmpty
+        ? "Spezialangebot"
+        : aiOfferIdea
+
+    generatedTitleSuggestions = [
+
+        "\(idea) nur heute",
+        "\(idea) exklusiv sichern",
+        "\(idea) für kurze Zeit"
+    ]
+
+    generatedDescriptionSuggestions = [
+
+        "Entdecke jetzt unser \(idea.lowercased()) und sichere dir exklusive Vorteile.",
+
+        "Nur für kurze Zeit verfügbar: \(idea.lowercased()) mit besonderen Extras für unsere Kunden.",
+
+        "Jetzt vorbeikommen und von unserem \(idea.lowercased()) profitieren."
+    ]
+
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+
+        isGeneratingTitle = false
+        isGeneratingDescription = false
+    }
+}
+
+}
+
+// MARK: - Offer Planning Service
+
+private final class OfferPlanningService {
+    private let db = Firestore.firestore()
+
+    func savePlanning(
+        offer: BusinessOffer,
+        startsAt: Date,
+        validUntil: Date,
+        notifyOnCreate: Bool,
+        notifyBeforeEnd: Bool,
+        notifyAtEnd: Bool
+    ) async throws {
+        let offerId = offer.firestoreId ?? offer.id.uuidString
+        let cleanBusinessId = offer.businessId.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleanBusinessId.isEmpty else {
+            return
+        }
+
+        let offerRef = db.collection("offers").document(offerId)
+
+        try await offerRef.setData([
+            "startsAt": Timestamp(date: startsAt),
+            "validUntil": Timestamp(date: validUntil),
+            "notifyOnCreate": notifyOnCreate,
+            "notifyBeforeEnd": notifyBeforeEnd,
+            "notifyAtEnd": notifyAtEnd,
+            "updatedAt": Timestamp(date: Date())
+        ], merge: true)
+
+        try await createOrUpdateScheduledJobs(
+            offerId: offerId,
+            businessId: cleanBusinessId,
+            offerTitle: offer.title,
+            startsAt: startsAt,
+            validUntil: validUntil,
+            notifyOnCreate: notifyOnCreate,
+            notifyBeforeEnd: notifyBeforeEnd,
+            notifyAtEnd: notifyAtEnd
+        )
+    }
+
+    private func createOrUpdateScheduledJobs(
+        offerId: String,
+        businessId: String,
+        offerTitle: String,
+        startsAt: Date,
+        validUntil: Date,
+        notifyOnCreate: Bool,
+        notifyBeforeEnd: Bool,
+        notifyAtEnd: Bool
+    ) async throws {
+        if notifyOnCreate {
+            try await upsertJob(
+                jobId: "offerStart_\(offerId)",
+                kind: "offerStart",
+                businessId: businessId,
+                offerId: offerId,
+                offerTitle: offerTitle,
+                runAt: adjustedRunAtRespectingQuietHours(startsAt)
+            )
+        } else {
+            try? await db.collection("scheduledJobs").document("offerStart_\(offerId)").delete()
+        }
+
+        if notifyBeforeEnd {
+            let reminderDate = Calendar.current.date(byAdding: .hour, value: -24, to: validUntil) ?? validUntil
+
+            try await upsertJob(
+                jobId: "offerEndingSoon_\(offerId)",
+                kind: "offerEndingSoon",
+                businessId: businessId,
+                offerId: offerId,
+                offerTitle: offerTitle,
+                runAt: adjustedRunAtRespectingQuietHours(reminderDate)
+            )
+        } else {
+            try? await db.collection("scheduledJobs").document("offerEndingSoon_\(offerId)").delete()
+        }
+
+        if notifyAtEnd {
+            try await upsertJob(
+                jobId: "offerEnded_\(offerId)",
+                kind: "offerEnded",
+                businessId: businessId,
+                offerId: offerId,
+                offerTitle: offerTitle,
+                runAt: adjustedRunAtRespectingQuietHours(validUntil)
+            )
+        } else {
+            try? await db.collection("scheduledJobs").document("offerEnded_\(offerId)").delete()
+        }
+    }
+
+    private func upsertJob(
+        jobId: String,
+        kind: String,
+        businessId: String,
+        offerId: String,
+        offerTitle: String,
+        runAt: Date
+    ) async throws {
+        try await db.collection("scheduledJobs")
+            .document(jobId)
+            .setData([
+                "id": jobId,
+                "kind": kind,
+                "businessId": businessId,
+                "offerId": offerId,
+                "offerTitle": offerTitle,
+                "runAt": Timestamp(date: runAt),
+                "status": "scheduled",
+                "createdAt": Timestamp(date: Date()),
+                "updatedAt": Timestamp(date: Date())
+            ], merge: true)
+    }
+
+    private func adjustedRunAtRespectingQuietHours(_ date: Date) -> Date {
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: date)
+
+        if hour >= 22 {
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+            return calendar.date(bySettingHour: 6, minute: 0, second: 0, of: nextDay) ?? date
+        }
+
+        if hour < 6 {
+            return calendar.date(bySettingHour: 6, minute: 0, second: 0, of: date) ?? date
+        }
+
+        return date
+    }
+}
+
 
 // MARK: - Mini Components
 

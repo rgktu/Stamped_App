@@ -1,6 +1,9 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import UserNotifications
+import FirebaseFirestore
+import FirebaseAuth
 
 struct KontoVerwaltenView: View {
     @EnvironmentObject var vm: AuthViewModel
@@ -9,6 +12,7 @@ struct KontoVerwaltenView: View {
     @State private var name = ""
     @State private var email = ""
     @State private var phone = ""
+    @State private var pushNotificationsEnabled = true
     
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var profileImageData: Data?
@@ -49,6 +53,8 @@ struct KontoVerwaltenView: View {
                     personalDetailsSection
                     
                     securitySection
+                    
+                    notificationsSection
                     
                     if let errorMessage = vm.errorMessage {
                         errorBox(errorMessage)
@@ -331,6 +337,56 @@ struct KontoVerwaltenView: View {
         }
     }
     
+
+    // MARK: - Notifications
+    
+    private var notificationsSection: some View {
+        AccountSectionCard(title: "Benachrichtigungen", systemImage: "bell.badge.fill") {
+            VStack(alignment: .leading, spacing: 14) {
+                Toggle(isOn: $pushNotificationsEnabled) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Push-Benachrichtigungen")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                        
+                        Text("Angebote und wichtige Updates erhalten")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                    }
+                }
+                .tint(activeColor)
+                .onChange(of: pushNotificationsEnabled) { _, newValue in
+                    savePushNotificationSetting(enabled: newValue)
+                    
+                    if newValue {
+                        UNUserNotificationCenter.current()
+                            .requestAuthorization(options: [.alert, .badge, .sound]) { granted, error in
+                                if let error {
+                                    print("❌ Push Berechtigung Fehler:", error.localizedDescription)
+                                }
+                                
+                                DispatchQueue.main.async {
+                                    if granted {
+                                        UIApplication.shared.registerForRemoteNotifications()
+                                    } else {
+                                        pushNotificationsEnabled = false
+                                        savePushNotificationSetting(enabled: false)
+                                    }
+                                }
+                            }
+                    } else {
+                        UIApplication.shared.unregisterForRemoteNotifications()
+                    }
+                }
+                
+                Text("Du kannst Push-Mitteilungen jederzeit wieder aktivieren oder deaktivieren.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
+                    .lineSpacing(2)
+            }
+        }
+    }
+    
     // MARK: - Save Button
     
     private var saveButton: some View {
@@ -474,12 +530,14 @@ struct KontoVerwaltenView: View {
         email = vm.email
         phone = vm.phoneNumber
         profileImageData = vm.profileImageData
+        loadPushNotificationSetting()
         
         vm.refreshCurrentUserAndSyncEmail { _ in
             name = vm.fullName
             email = vm.email
             phone = vm.phoneNumber
             profileImageData = vm.profileImageData
+            loadPushNotificationSetting()
         }
     }
     
@@ -573,6 +631,49 @@ struct KontoVerwaltenView: View {
                 vm.errorMessage = message ?? "Die E-Mail konnte nicht geändert werden."
             }
         }
+    }
+    
+
+    private func savePushNotificationSetting(enabled: Bool) {
+        guard let uid = Auth.auth().currentUser?.uid else {
+            return
+        }
+        
+        Firestore.firestore()
+            .collection("users")
+            .document(uid)
+            .setData([
+                "pushNotifications": enabled,
+                "updatedAt": Timestamp(date: Date())
+            ], merge: true) { error in
+                if let error {
+                    print("❌ Push Einstellung konnte nicht gespeichert werden:", error.localizedDescription)
+                } else {
+                    print("✅ Push Einstellung gespeichert: \(enabled)")
+                }
+            }
+    }
+    
+    private func loadPushNotificationSetting() {
+        guard let uid = Auth.auth().currentUser?.uid else {
+            return
+        }
+        
+        Firestore.firestore()
+            .collection("users")
+            .document(uid)
+            .getDocument { snapshot, error in
+                if let error {
+                    print("❌ Push Einstellung konnte nicht geladen werden:", error.localizedDescription)
+                    return
+                }
+                
+                let enabled = snapshot?.data()?["pushNotifications"] as? Bool ?? true
+                
+                DispatchQueue.main.async {
+                    pushNotificationsEnabled = enabled
+                }
+            }
     }
     
     private func handleSavedAlertOK() {

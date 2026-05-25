@@ -29,11 +29,34 @@ struct CustomerListView: View {
             return searchedCustomers
             
         case .mostStamps:
-            return searchedCustomers.sorted { $0.stampsCollected > $1.stampsCollected }
+            return searchedCustomers.sorted {
+                $0.stampsCollected > $1.stampsCollected
+            }
             
         case .regulars:
             return searchedCustomers.filter { customer in
-                customer.stampsCollected >= requiredStampsForProgress || customer.rewardsRedeemed > 0
+                customer.stampsCollected >= requiredStampsForProgress ||
+                customer.rewardsRedeemed > 0
+            }
+            
+        case .active:
+            return searchedCustomers.filter {
+                customerSegment($0) == "active"
+            }
+            
+        case .inactive14:
+            return searchedCustomers.filter {
+                customerSegment($0) == "inactive14"
+            }
+            
+        case .inactive28:
+            return searchedCustomers.filter {
+                customerSegment($0) == "inactive28"
+            }
+            
+        case .lostCustomer:
+            return searchedCustomers.filter {
+                customerSegment($0) == "lostCustomer"
             }
         }
     }
@@ -49,6 +72,18 @@ struct CustomerListView: View {
     private var regularCustomerCount: Int {
         businessStore.customers.filter {
             $0.stampsCollected >= requiredStampsForProgress || $0.rewardsRedeemed > 0
+        }.count
+    }
+    
+    private var activeSegmentCount: Int {
+        businessStore.customers.filter { customerSegment($0) == "active" }.count
+    }
+    
+    private var inactiveSegmentCount: Int {
+        businessStore.customers.filter {
+            customerSegment($0) == "inactive14" ||
+            customerSegment($0) == "inactive28" ||
+            customerSegment($0) == "lostCustomer"
         }.count
     }
     
@@ -160,6 +195,10 @@ struct CustomerListView: View {
         return rest
     }
     
+    private func customerSegment(_ customer: BusinessCustomer) -> String {
+        CustomerSegmentHelper.segment(for: customer.lastVisitText)
+    }
+    
     private var header: some View {
         HStack {
             Button(action: { dismiss() }) {
@@ -200,7 +239,7 @@ struct CustomerListView: View {
                     Text("\(businessStore.customers.count) Kunden")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                     
-                    Text("Aktive Kunden deines Geschäfts")
+                    Text("Kunden, Segmente und Aktivitäten")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                 }
@@ -211,11 +250,11 @@ struct CustomerListView: View {
             Divider()
             
             HStack {
-                MiniCustomerStat(title: "STEMPEL", value: "\(totalStamps)")
+                MiniCustomerStat(title: "AKTIV", value: "\(activeSegmentCount)")
                 
                 Spacer()
                 
-                MiniCustomerStat(title: "BELOHNUNGEN", value: "\(totalRewards)")
+                MiniCustomerStat(title: "INAKTIV", value: "\(inactiveSegmentCount)")
                 
                 Spacer()
                 
@@ -314,6 +353,14 @@ struct CustomerListView: View {
             return "ticket"
         case .regulars:
             return "star"
+        case .active:
+            return "checkmark.circle"
+        case .inactive14:
+            return "clock"
+        case .inactive28:
+            return "exclamationmark.circle"
+        case .lostCustomer:
+            return "person.crop.circle.badge.exclamationmark"
         }
     }
     
@@ -329,6 +376,14 @@ struct CustomerListView: View {
             return "Noch keine Stempel"
         case .regulars:
             return "Noch keine Stammkunden"
+        case .active:
+            return "Keine aktiven Kunden"
+        case .inactive14:
+            return "Keine 14-Tage-inaktiven Kunden"
+        case .inactive28:
+            return "Keine 28-Tage-inaktiven Kunden"
+        case .lostCustomer:
+            return "Keine lange inaktiven Kunden"
         }
     }
     
@@ -344,6 +399,14 @@ struct CustomerListView: View {
             return "Sobald Kunden Stempel sammeln, kannst du sie hier nach Fortschritt sortieren."
         case .regulars:
             return "Kunden mit vielen Stempeln oder eingelösten Belohnungen erscheinen hier."
+        case .active:
+            return "Aktive Kunden erscheinen hier, sobald sie kürzlich bei dir aktiv waren."
+        case .inactive14:
+            return "Kunden, die seit etwa 14 Tagen inaktiv sind, erscheinen hier."
+        case .inactive28:
+            return "Kunden, die seit etwa 28 Tagen inaktiv sind, erscheinen hier."
+        case .lostCustomer:
+            return "Sehr lange inaktive Kunden erscheinen hier."
         }
     }
     
@@ -578,6 +641,8 @@ struct CustomerDetailView: View {
                 Text("Kunden-ID: \(customer.customerCode ?? "-")")
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundColor(brandBrown)
+                
+                CustomerSegmentBadge(lastVisitText: customer.lastVisitText)
             }
         }
         .frame(maxWidth: .infinity)
@@ -798,6 +863,7 @@ struct CustomerDetailView: View {
             DetailInfoRow(label: "Aktueller Fortschritt", value: "\(progressStamps) von \(requiredStamps)")
             DetailInfoRow(label: "Verfügbare Belohnungen", value: "\(availableRewards)")
             DetailInfoRow(label: "Letzter Besuch", value: customer.lastVisitText)
+            DetailInfoRow(label: "Aktivitätsstatus", value: CustomerSegmentHelper.title(for: customer.lastVisitText))
             DetailInfoRow(label: "Kunde seit", value: formattedDate(customer.joinedAt))
             DetailInfoRow(label: "Status", value: customerStatus(customer))
         }
@@ -842,6 +908,10 @@ struct CustomerDetailView: View {
     private func customerStatus(_ customer: BusinessCustomer) -> String {
         if availableRewards > 0 {
             return "Belohnung bereit"
+        }
+        
+        if CustomerSegmentHelper.segment(for: customer.lastVisitText) != "active" {
+            return CustomerSegmentHelper.title(for: customer.lastVisitText)
         }
         
         if displayedRewardsRedeemed(for: customer) > 0 {
@@ -891,6 +961,14 @@ struct CustomerRow: View {
     
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
+    private var segmentText: String {
+        CustomerSegmentHelper.title(for: customer.lastVisitText)
+    }
+    
+    private var segmentColor: Color {
+        CustomerSegmentHelper.color(for: customer.lastVisitText)
+    }
+    
     private var progressValue: Double {
         guard requiredStamps > 0 else { return 0 }
         return Double(progressStamps) / Double(requiredStamps)
@@ -927,6 +1005,16 @@ struct CustomerRow: View {
                         .foregroundColor(.gray)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                    
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(segmentColor)
+                            .frame(width: 8, height: 8)
+                        
+                        Text(segmentText)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(segmentColor)
+                    }
                     
                     Text("\(progressStamps) von \(requiredStamps) Stempel")
                         .font(.system(size: 13))
@@ -978,12 +1066,101 @@ struct CustomerRow: View {
     }
 }
 
+// MARK: - Customer Segment Badge
+
+struct CustomerSegmentBadge: View {
+    let lastVisitText: String
+    
+    private var title: String {
+        CustomerSegmentHelper.title(for: lastVisitText)
+    }
+    
+    private var color: Color {
+        CustomerSegmentHelper.color(for: lastVisitText)
+    }
+    
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            
+            Text(title)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(color)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(color.opacity(0.10))
+        .cornerRadius(14)
+    }
+}
+
+// MARK: - Segment Helper
+
+enum CustomerSegmentHelper {
+    static func segment(for lastVisitText: String) -> String {
+        let text = lastVisitText.lowercased()
+        
+        if text.contains("60") ||
+            text.contains("2 monat") ||
+            text.contains("lange") ||
+            text.contains("verloren") {
+            return "lostCustomer"
+        }
+        
+        if text.contains("28") ||
+            text.contains("1 monat") ||
+            text.contains("monat") {
+            return "inactive28"
+        }
+        
+        if text.contains("14") ||
+            text.contains("2 woche") ||
+            text.contains("zwei woche") {
+            return "inactive14"
+        }
+        
+        return "active"
+    }
+    
+    static func title(for lastVisitText: String) -> String {
+        switch segment(for: lastVisitText) {
+        case "inactive14":
+            return "14 Tage inaktiv"
+        case "inactive28":
+            return "28 Tage inaktiv"
+        case "lostCustomer":
+            return "Lange inaktiv"
+        default:
+            return "Aktiv"
+        }
+    }
+    
+    static func color(for lastVisitText: String) -> Color {
+        switch segment(for: lastVisitText) {
+        case "inactive14":
+            return .orange
+        case "inactive28":
+            return .red
+        case "lostCustomer":
+            return .black
+        default:
+            return .green
+        }
+    }
+}
+
 // MARK: - Small Components
 
 enum CustomerFilter: String, CaseIterable, Identifiable {
     case all
     case mostStamps
     case regulars
+    case active
+    case inactive14
+    case inactive28
+    case lostCustomer
     
     var id: String { rawValue }
     
@@ -995,6 +1172,14 @@ enum CustomerFilter: String, CaseIterable, Identifiable {
             return "Meiste Stempel"
         case .regulars:
             return "Stammkunden"
+        case .active:
+            return "Aktiv"
+        case .inactive14:
+            return "14 Tage"
+        case .inactive28:
+            return "28 Tage"
+        case .lostCustomer:
+            return "Verloren"
         }
     }
 }

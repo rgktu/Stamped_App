@@ -12,10 +12,12 @@
 		29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B182FAE178400ACAD4D /* FirebaseCore */; };
 		29E34B1B2FAE178400ACAD4D /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */; };
 		29E34B1D2FAE178400ACAD4D /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 29E34B1C2FAE178400ACAD4D /* FirebaseStorage */; };
+		629788CB2FC3E7E800D94D46 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 629788CA2FC3E7E800D94D46 /* FirebaseMessaging */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		436C7D682F1BD9530071FF64 /* Stamped_App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stamped_App.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		629788CC2FC3EB2D00D94D46 /* index.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = index.js; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +33,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				629788CB2FC3E7E800D94D46 /* FirebaseMessaging in Frameworks */,
 				296105D62FB8B8C400B212CC /* FirebaseAI in Frameworks */,
 				29E34B192FAE178400ACAD4D /* FirebaseCore in Frameworks */,
 				29E34B1D2FAE178400ACAD4D /* FirebaseStorage in Frameworks */,
@@ -54,6 +57,7 @@
 			children = (
 				436C7D6A2F1BD9530071FF64 /* Stamped_App */,
 				296105D42FB8B8C400B212CC /* Frameworks */,
+				629788CC2FC3EB2D00D94D46 /* index.js */,
 				436C7D692F1BD9530071FF64 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -91,6 +95,7 @@
 				29E34B1A2FAE178400ACAD4D /* FirebaseFirestore */,
 				29E34B1C2FAE178400ACAD4D /* FirebaseStorage */,
 				296105D52FB8B8C400B212CC /* FirebaseAI */,
+				629788CA2FC3E7E800D94D46 /* FirebaseMessaging */,
 			);
 			productName = "DigitalStamps App";
 			productReference = 436C7D682F1BD9530071FF64 /* Stamped_App.app */;
@@ -398,6 +403,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseStorage;
+		};
+		629788CA2FC3E7E800D94D46 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 29E34B152FAE178400ACAD4D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

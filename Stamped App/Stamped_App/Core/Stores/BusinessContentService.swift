@@ -761,8 +761,14 @@ final class BusinessContentService {
                 transaction.setData([
                     "stampsCollected": newStamps,
                     "rewardsRedeemed": currentRewardsRedeemed,
+
                     "lastVisitText": "Gerade eben",
+
                     "lastVisitAt": FieldValue.serverTimestamp(),
+                    "lastActivityAt": FieldValue.serverTimestamp(),
+
+                    "inactiveSegment": "active",
+
                     "updatedAt": FieldValue.serverTimestamp()
                 ], forDocument: customerRef, merge: true)
                 
@@ -925,8 +931,14 @@ final class BusinessContentService {
                 transaction.setData([
                     "stampsCollected": stampsCollected,
                     "rewardsRedeemed": newRewardsRedeemed,
+
                     "lastVisitText": "Gerade eben",
+
                     "lastVisitAt": FieldValue.serverTimestamp(),
+                    "lastActivityAt": FieldValue.serverTimestamp(),
+
+                    "inactiveSegment": "active",
+
                     "updatedAt": FieldValue.serverTimestamp()
                 ], forDocument: customerRef, merge: true)
                 
@@ -1373,6 +1385,88 @@ final class BusinessContentService {
         }
     }
     
+    // MARK: - Customer Segments
+
+    private func inactiveSegment(
+        lastActivityAt: Date?
+    ) -> String {
+        guard let lastActivityAt else {
+            return "lostCustomer"
+        }
+        
+        let calendar = Calendar.current
+        let startOfLastActivity = calendar.startOfDay(for: lastActivityAt)
+        let startOfToday = calendar.startOfDay(for: Date())
+        
+        let days = calendar.dateComponents(
+            [.day],
+            from: startOfLastActivity,
+            to: startOfToday
+        ).day ?? 0
+        
+        if days >= 60 {
+            return "lostCustomer"
+        }
+        
+        if days >= 28 {
+            return "inactive28"
+        }
+        
+        if days >= 14 {
+            return "inactive14"
+        }
+        
+        return "active"
+    }
+
+    func refreshCustomerSegments(
+        businessId: String?,
+        completion: ((Result<Void, Error>) -> Void)? = nil
+    ) {
+        let cleanBusinessId = businessId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        
+        guard !cleanBusinessId.isEmpty else {
+            completion?(.failure(BusinessContentServiceError.missingBusinessId))
+            return
+        }
+        
+        customersRef(cleanBusinessId).getDocuments { snapshot, error in
+            if let error {
+                completion?(.failure(error))
+                return
+            }
+            
+            let documents = snapshot?.documents ?? []
+            let batch = self.db.batch()
+            
+            for document in documents {
+                let data = document.data()
+                
+                let lastActivityTimestamp =
+                    data["lastActivityAt"] as? Timestamp ??
+                    data["lastVisitAt"] as? Timestamp
+                
+                let segment = self.inactiveSegment(
+                    lastActivityAt: lastActivityTimestamp?.dateValue()
+                )
+                
+                batch.setData([
+                    "inactiveSegment": segment,
+                    "updatedAt": FieldValue.serverTimestamp()
+                ], forDocument: document.reference, merge: true)
+            }
+            
+            batch.commit { commitError in
+                if let commitError {
+                    completion?(.failure(commitError))
+                } else {
+                    completion?(.success(()))
+                }
+            }
+        }
+    }
+    
     // MARK: - Mapping
     
     private func stampCardData(_ card: StampCard) -> [String: Any] {
@@ -1429,7 +1523,10 @@ final class BusinessContentService {
     }
     
     private func customerData(_ customer: BusinessCustomer) -> [String: Any] {
-        [
+
+        let now = Timestamp(date: Date())
+
+        return [
             "id": customer.id.uuidString,
             "name": customer.name,
             "email": customer.email,
@@ -1437,6 +1534,14 @@ final class BusinessContentService {
             "stampsCollected": customer.stampsCollected,
             "rewardsRedeemed": customer.rewardsRedeemed,
             "lastVisitText": customer.lastVisitText,
+
+            // AKTIVITÄT
+            "lastVisitAt": now,
+            "lastActivityAt": now,
+            "inactiveSegment": "active",
+            "pushEnabled": true,
+            "autoCampaignsEnabled": true,
+
             "joinedAt": Timestamp(date: customer.joinedAt),
             "updatedAt": FieldValue.serverTimestamp()
         ]

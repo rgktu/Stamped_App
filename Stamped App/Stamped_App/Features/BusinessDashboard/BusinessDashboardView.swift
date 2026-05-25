@@ -12,6 +12,8 @@ struct BusinessDashboardView: View {
     @State private var isPublishingUpdating = false
     
     private let businessService = BusinessService()
+    private let automationSetupService = BusinessAutomationSetupService()
+    private let businessContentService = BusinessContentService()
     private let brandBrown = Color(red: 0.45, green: 0.31, blue: 0.22)
     
     private var activeCustomersCount: Int {
@@ -114,6 +116,17 @@ struct BusinessDashboardView: View {
             }
         }
         .onAppear {
+
+            Task {
+                await automationSetupService.ensureBusinessBackendStructure(
+                    businessId: authVM.businessId ?? ""
+                )
+            }
+
+            businessContentService.refreshCustomerSegments(
+                businessId: authVM.businessId
+            )
+
             businessStore.syncStats()
             businessStore.refreshNextBillingDateIfNeeded()
             loadBusinessStatusFromFirestore()
@@ -691,6 +704,20 @@ struct BusinessDashboardView: View {
                 .buttonStyle(.plain)
                 
                 NavigationLink(
+                    destination: PushCampaignsView()
+                        .environmentObject(businessStore)
+                        .environmentObject(authVM)
+                ) {
+                    ManagementCard(
+                        icon: "paperplane.fill",
+                        color: .blue,
+                        title: "Push & Kampagnen",
+                        subtitle: "Nachrichten planen"
+                    )
+                }
+                .buttonStyle(.plain)
+                
+                NavigationLink(
                     destination: BusinessProfileEditView()
                         .environmentObject(businessStore)
                         .environmentObject(authVM)
@@ -704,12 +731,30 @@ struct BusinessDashboardView: View {
                 }
                 .buttonStyle(.plain)
                 
-                NavigationLink(destination: CustomerListView().environmentObject(businessStore)) {
+                NavigationLink(
+                    destination: BusinessFollowersView()
+                        .environmentObject(businessStore)
+                        .environmentObject(authVM)
+                ) {
                     ManagementCard(
-                        icon: "person.2.fill",
-                        color: .green,
-                        title: "Kundenliste ansehen",
-                        subtitle: "\(activeCustomersCount) Kunden"
+                        icon: "heart.fill",
+                        color: .red,
+                        title: "Follower ansehen",
+                        subtitle: "Gefolgte Kunden"
+                    )
+                }
+                .buttonStyle(.plain)
+                
+                NavigationLink(
+                    destination: AutomationSettingsView()
+                        .environmentObject(businessStore)
+                        .environmentObject(authVM)
+                ) {
+                    ManagementCard(
+                        icon: "bolt.badge.clock.fill",
+                        color: .purple,
+                        title: "Automationen",
+                        subtitle: "Nachrichten steuern"
                     )
                 }
                 .buttonStyle(.plain)
