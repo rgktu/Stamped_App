@@ -1,5 +1,5 @@
 ## 🎬 Stamped App – Demo
 
-[![Stamped App – Video ansehen](https://img.youtube.com/vi/ABC123XYZ/maxresdefault.jpg)](https://youtu.be/ZmKzGlYNgLE)
+[![Stamped App – Video ansehen](mqdefault.jpg)](https://youtu.be/ZmKzGlYNgLE)
 
 *Klicke auf das Vorschaubild, um das Video auf YouTube anzusehen.*
